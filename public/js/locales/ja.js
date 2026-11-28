@@ -116,6 +116,8 @@ export default {
   themeDefault: 'デフォルト',
   themeReset: 'デフォルトに戻す',
   themeSearch: 'テーマを検索',
+  themeGalleryLoading: 'tweakcn.com からテーマを読み込んでいます…',
+  themeGalleryError: 'tweakcn.com のギャラリーを読み込めませんでした（{error}）。下にテーマを貼り付けることはできます。',
   themeCommunity: 'コミュニティテーマ',
   themeCommunityHint: 'tweakcn.com でテーマを開き、そのリンク（または名前）を貼り付けてください。',
   themeLoad: 'テーマを読み込む',

@@ -116,6 +116,8 @@ export default {
   themeDefault: 'varsayılan',
   themeReset: 'Varsayılana sıfırla',
   themeSearch: 'Tema ara',
+  themeGalleryLoading: 'Temalar tweakcn.com’dan yükleniyor…',
+  themeGalleryError: 'tweakcn.com galerisi yüklenemedi ({error}). Yine de aşağıya bir tema yapıştırabilirsiniz.',
   themeCommunity: 'Topluluk teması',
   themeCommunityHint: 'tweakcn.com’da bir tema açın ve bağlantısını (ya da adını) yapıştırın.',
   themeLoad: 'Temayı yükle',

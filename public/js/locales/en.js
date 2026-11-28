@@ -116,6 +116,8 @@ export default {
   themeDefault: 'default',
   themeReset: 'Reset to default',
   themeSearch: 'Find a theme',
+  themeGalleryLoading: 'Loading themes from tweakcn.com…',
+  themeGalleryError: 'Couldn’t load the tweakcn.com gallery ({error}). You can still paste a theme below.',
   themeCommunity: 'Community theme',
   themeCommunityHint: 'Open a theme on tweakcn.com and paste its link (or its name).',
   themeLoad: 'Load theme',

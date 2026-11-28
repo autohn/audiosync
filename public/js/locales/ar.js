@@ -116,6 +116,8 @@ export default {
   themeDefault: 'الافتراضية',
   themeReset: 'استعادة الافتراضية',
   themeSearch: 'ابحث عن سمة',
+  themeGalleryLoading: 'جارٍ تحميل السمات من tweakcn.com…',
+  themeGalleryError: 'تعذّر تحميل معرض tweakcn.com ‏({error}). لا يزال بإمكانك لصق سمة أدناه.',
   themeCommunity: 'سمة من المجتمع',
   themeCommunityHint: 'افتح سمة على tweakcn.com والصق رابطها (أو اسمها).',
   themeLoad: 'تحميل السمة',

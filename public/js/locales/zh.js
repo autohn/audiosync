@@ -116,6 +116,8 @@ export default {
   themeDefault: '默认',
   themeReset: '恢复默认',
   themeSearch: '查找主题',
+  themeGalleryLoading: '正在从 tweakcn.com 加载主题…',
+  themeGalleryError: '无法加载 tweakcn.com 主题库（{error}）。你仍可在下方粘贴主题。',
   themeCommunity: '社区主题',
   themeCommunityHint: '在 tweakcn.com 上打开一个主题，粘贴它的链接（或名称）。',
   themeLoad: '加载主题',

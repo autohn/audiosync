@@ -116,6 +116,8 @@ export default {
   themeDefault: '기본',
   themeReset: '기본값으로 재설정',
   themeSearch: '테마 찾기',
+  themeGalleryLoading: 'tweakcn.com에서 테마를 불러오는 중…',
+  themeGalleryError: 'tweakcn.com 갤러리를 불러오지 못했어요({error}). 아래에 테마를 붙여 넣을 수는 있어요.',
   themeCommunity: '커뮤니티 테마',
   themeCommunityHint: 'tweakcn.com에서 테마를 열고 링크(또는 이름)를 붙여 넣으세요.',
   themeLoad: '테마 불러오기',

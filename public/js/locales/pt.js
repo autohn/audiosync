@@ -116,6 +116,8 @@ export default {
   themeDefault: 'padrão',
   themeReset: 'Restaurar padrão',
   themeSearch: 'Buscar tema',
+  themeGalleryLoading: 'Carregando temas do tweakcn.com…',
+  themeGalleryError: 'Não foi possível carregar a galeria do tweakcn.com ({error}). Você ainda pode colar um tema abaixo.',
   themeCommunity: 'Tema da comunidade',
   themeCommunityHint: 'Abra um tema no tweakcn.com e cole o link dele (ou o nome).',
   themeLoad: 'Carregar tema',
