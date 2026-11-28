@@ -1,0 +1,494 @@
+import { t, initLanguage, onLanguageChange } from './i18n.js';
+import { initSettings } from './theme-settings.js';
+import { newRoomCode, forgetIdentity } from './signaling.js';
+import { HostSession } from './host.js';
+import { ListenerSession } from './listener.js';
+import { Player } from './player.js';
+import { displayCaptureSupported } from './capture.js';
+import { qrSvg } from './qr.js';
+
+const $ = (id) => document.getElementById(id);
+const store = {
+  get(key, fallback) {
+    try {
+      const v = localStorage.getItem(`audiosync:${key}`);
+      return v === null ? fallback : JSON.parse(v);
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      localStorage.setItem(`audiosync:${key}`, JSON.stringify(value));
+    } catch {
+      // storage unavailable
+    }
+  },
+};
+
+const ROOM_RE = /^[A-Z0-9]{4,12}$/;
+// Numbers with units are isolated left-to-right so they read "−1.2 ms" in right-to-left languages too.
+const ltr = (s) => `\u2066${s}\u2069`;
+const ms = (v, digits = 0, sign = '') => ltr(`${sign}${v.toFixed(digits)}\u00a0${t('ms')}`);
+const fmtMs = (v, digits = 0) => (Number.isFinite(v) ? ms(v, digits) : '—');
+
+function show(view) {
+  for (const el of document.querySelectorAll('.view')) el.hidden = el.id !== `view-${view}`;
+}
+
+// Views re-render on language change: sessions keep running, only text is redrawn.
+const onLang = (fn) => onLanguageChange(fn);
+
+let failKey = null;
+function fail(key) {
+  failKey = key;
+  $('error-text').textContent = t(key);
+  show('error');
+}
+onLang(() => {
+  if (failKey) $('error-text').textContent = t(failKey);
+});
+
+function defaultDeviceName() {
+  const ua = navigator.userAgent;
+  const kind = /iPhone/.test(ua)
+    ? 'iPhone'
+    : /iPad/.test(ua)
+      ? 'iPad'
+      : /Android/.test(ua)
+        ? 'Android'
+        : /Mac/.test(ua)
+          ? 'Mac'
+          : /Windows/.test(ua)
+            ? 'Windows'
+            : /Linux/.test(ua)
+              ? 'Linux'
+              : 'Device';
+  return `${kind} ${String(Math.floor(Math.random() * 90) + 10)}`;
+}
+
+function deviceName() {
+  let name = store.get('name', null);
+  if (!name) {
+    name = defaultDeviceName();
+    store.set('name', name);
+  }
+  return name;
+}
+
+async function loadConfig() {
+  try {
+    const r = await fetch('/api/config', { cache: 'no-store' });
+    if (r.ok) return await r.json();
+  } catch {
+    // fall through
+  }
+  return { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }], lanUrls: [] };
+}
+
+function bindServerStatus(session) {
+  session.addEventListener('connection', (e) => ($('server-status').hidden = e.detail));
+}
+
+let wakeLock = null;
+async function keepAwake() {
+  try {
+    if ('wakeLock' in navigator && document.visibilityState === 'visible' && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => (wakeLock = null));
+    }
+  } catch {
+    // not allowed (battery saver, iframe…): playback still works while the screen is on
+  }
+}
+
+// ---------------------------------------------------------------- home
+
+function home() {
+  show('home');
+  $('btn-create').onclick = () => {
+    const code = newRoomCode();
+    history.pushState(null, '', `/?host=${code}`);
+    host(code, true);
+  };
+  $('join-form').onsubmit = (e) => {
+    e.preventDefault();
+    const code = $('join-code').value.trim().toUpperCase();
+    if (!ROOM_RE.test(code)) {
+      $('join-code').focus();
+      return;
+    }
+    history.pushState(null, '', `/?room=${code}`);
+    listen(code);
+  };
+  $('join-code').oninput = (e) => {
+    e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  };
+}
+
+// ---------------------------------------------------------------- host
+
+async function host(code, freshCode = false) {
+  show('host');
+  const cfg = await loadConfig();
+  const session = new HostSession({ room: code, iceServers: cfg.iceServers, name: deviceName() });
+  bindServerStatus(session);
+  session.addEventListener('fatal', (e) => {
+    if (e.detail.code === 'host-exists' && freshCode) {
+      // Someone already uses this random code: take another one.
+      session.close();
+      forgetIdentity(code, 'host');
+      const next = newRoomCode();
+      history.replaceState(null, '', `/?host=${next}`);
+      host(next, true);
+      return;
+    }
+    session.close();
+    fail(e.detail.code === 'host-exists' ? 'fatalHostExists' : e.detail.code === 'room-full' ? 'fatalRoomFull' : 'fatalIdTaken');
+  });
+
+  // Room & share link
+  $('host-code').textContent = code;
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const bases = local && cfg.lanUrls?.length ? cfg.lanUrls : [location.origin];
+  const select = $('host-link-select');
+  select.hidden = bases.length < 2;
+  select.replaceChildren(...bases.map((b) => new Option(new URL(b).host, b)));
+  const renderLink = () => {
+    const url = `${select.value || bases[0]}/?room=${code}`;
+    $('host-link').textContent = url;
+    $('host-qr').innerHTML = qrSvg(url, { dark: '#0b0a10', light: '#ffffff' });
+    $('cert-hint').hidden = !(local && cfg.lanUrls?.length);
+    $('btn-copy').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        $('btn-copy').textContent = t('copied');
+        setTimeout(() => ($('btn-copy').textContent = t('copy')), 1500);
+      } catch {
+        getSelection().selectAllChildren($('host-link'));
+      }
+    };
+  };
+  select.onchange = renderLink;
+  renderLink();
+
+  // Source
+  const canCapture = displayCaptureSupported();
+  $('btn-capture').disabled = !canCapture;
+  if (!canCapture) $('capture-hint').textContent = t('noCaptureSupport');
+
+  const srcLabels = { screen: 'srcScreen', window: 'srcWindow', tab: 'srcTab', test: 'srcTest' };
+  const renderSource = () => {
+    const active = !!session.capture;
+    $('src-idle').hidden = active;
+    $('src-active').hidden = !active;
+    $('src-label').textContent = t(active ? srcLabels[session.capture.label] : 'srcIdle');
+    $('src-label').classList.toggle('pill-live', active);
+    if (!active) $('host-meter').style.transform = 'scaleX(0)';
+  };
+  session.addEventListener('capture', renderSource);
+
+  let srcError = null;
+  const renderSrcError = () => {
+    $('src-error').hidden = !srcError;
+    if (srcError) $('src-error').textContent = t(srcError.key) + (srcError.detail ? ` ${srcError.detail}` : '');
+  };
+  const startCapture = async (mode) => {
+    srcError = null;
+    renderSrcError();
+    try {
+      await session.startCapture(mode, { suppressLocalPlayback: syncHere.checked });
+    } catch (e) {
+      console.warn(e);
+      const key = e.code === 'denied' ? 'errDenied' : e.code === 'no-audio' ? 'errNoAudio' : 'errFailed';
+      srcError = { key, detail: key === 'errFailed' ? e.cause?.message : null };
+      renderSrcError();
+    }
+    renderSource();
+  };
+  // "Play here in sync": the shared tab is muted on this computer and the stream plays
+  // here through the same delay as on the listeners, so the host sounds with everyone.
+  const syncHere = $('chk-sync-here');
+  syncHere.checked = store.get('syncHere', true);
+  const syncWarning = () => {
+    const c = session.capture;
+    if (!syncHere.checked || !c) return null;
+    if (c.label === 'screen' || c.label === 'window') return 'syncHereScreen';
+    if (c.label === 'tab' && !c.suppressed) return 'syncHereUnsupported';
+    return null;
+  };
+  const renderSyncWarning = () => {
+    const key = syncWarning();
+    $('sync-here-warning').hidden = !key;
+    if (key) $('sync-here-warning').textContent = t(key);
+  };
+  // Local playback only when the original is silent here (muted tab) or there is none
+  // (test signal); otherwise this computer would play everything twice.
+  const applyMonitor = async () => {
+    const c = session.capture;
+    try {
+      await session.setMonitor(syncHere.checked && !!c && (c.label === 'test' || c.suppressed));
+    } catch (e) {
+      console.warn(e);
+    }
+    renderSyncWarning();
+  };
+  session.addEventListener('capture', applyMonitor);
+  syncHere.onchange = async () => {
+    store.set('syncHere', syncHere.checked);
+    const c = session.capture;
+    // Chrome fixes a tab's local muting when capture starts: pick the tab again to change it.
+    if (c?.label === 'tab' && c.suppressed !== syncHere.checked) {
+      await startCapture('display');
+      if (session.capture === c) {
+        // Picker cancelled: the running capture keeps its setting, show that.
+        syncHere.checked = c.suppressed;
+        store.set('syncHere', syncHere.checked);
+      }
+    }
+    applyMonitor();
+  };
+
+  $('btn-capture').onclick = () => startCapture('display');
+  $('btn-test').onclick = () => startCapture('test');
+  $('btn-stop').onclick = () => session.stopCapture();
+
+  let level = 0;
+  session.addEventListener('level', (e) => {
+    level = Math.max(e.detail, level * 0.85);
+    $('host-meter').style.transform = `scaleX(${Math.min(1, Math.sqrt(level)).toFixed(3)})`;
+  });
+
+  // Sync
+  const latency = $('latency');
+  latency.value = store.get('latency', 300);
+  const renderLatency = () => ($('latency-value').textContent = fmtMs(Number(latency.value)));
+  const applyLatency = () => {
+    renderLatency();
+    session.setLatency(Number(latency.value));
+  };
+  latency.oninput = applyLatency;
+  latency.onchange = () => store.set('latency', Number(latency.value));
+  applyLatency();
+  $('btn-beep').onclick = () => session.beep();
+
+  // Devices
+  const stateKey = {
+    new: 'stNew',
+    connecting: 'stConnecting',
+    connected: 'stConnected',
+    ready: 'stReady',
+    disconnected: 'stDisconnected',
+    failed: 'stFailed',
+    closed: 'stClosed',
+  };
+  const renderDevices = () => {
+    const peers = [...session.peers.values()];
+    $('device-count').textContent = String(peers.length);
+    $('no-devices').hidden = peers.length > 0;
+    $('device-list').replaceChildren(
+      ...peers.map((p) => {
+        const s = p.stats;
+        const playing = p.state === 'ready' && s?.playing;
+        const li = document.createElement('li');
+        li.className = 'device';
+        const dot = playing ? 'ok' : p.state === 'ready' || p.state === 'connected' ? 'idle' : p.state === 'failed' ? 'bad' : 'warn';
+        const metrics = [];
+        if (s?.synced) metrics.push(`${t('clock')} ${ms(s.clockErrorMs, 1, '±')}`);
+        if (Number.isFinite(s?.rttMs)) metrics.push(`RTT ${ms(s.rttMs, s.rttMs < 10 ? 1 : 0)}`);
+        if (playing) {
+          metrics.push(`${t('buffer')} ${ms(s.bufferMs)}`);
+          metrics.push(`${t('error')} ${ms(s.errorMs, 1)}`);
+          if (s.offsetMs) metrics.push(`${t('trim')} ${ms(s.offsetMs, 0, s.offsetMs > 0 ? '+' : '')}`);
+          if (s.underruns) metrics.push(`${t('underruns')} ${s.underruns}`);
+        }
+        li.innerHTML = `
+          <span class="dot dot-${dot}"></span>
+          <div class="device-main">
+            <div class="device-name"></div>
+            <div class="device-metrics"></div>
+          </div>
+          <span class="badge"></span>`;
+        li.querySelector('.device-name').textContent = p.name || p.id.slice(0, 6);
+        li.querySelector('.device-metrics').textContent = metrics.join(' · ') || t(playing ? 'stPlaying' : stateKey[p.state] ?? 'stNew');
+        li.querySelector('.badge').textContent = p.codec ?? '';
+        li.querySelector('.badge').hidden = !p.codec;
+        return li;
+      }),
+    );
+  };
+  let renderQueued = false;
+  session.addEventListener('peers', () => {
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(() => {
+      renderQueued = false;
+      renderDevices();
+    });
+  });
+  renderDevices();
+  renderSource();
+  onLang(() => {
+    renderDevices();
+    renderSource();
+    renderSrcError();
+    renderSyncWarning();
+    renderLatency();
+  });
+
+  window.audiosync = { session }; // handle for debugging from the console
+  await session.start();
+  window.addEventListener('pagehide', () => session.close());
+}
+
+// ---------------------------------------------------------------- listener
+
+async function listen(code) {
+  show('listen');
+  $('listen-code').textContent = code;
+  if (!window.isSecureContext) return fail('insecure');
+  if (typeof AudioWorkletNode === 'undefined' || typeof RTCPeerConnection === 'undefined') return fail('unsupportedListen');
+
+  const cfgPromise = loadConfig();
+  $('name-input').value = deviceName();
+  $('listen-start').hidden = false;
+  $('listen-live').hidden = true;
+
+  $('btn-listen').onclick = async () => {
+    const name = $('name-input').value.trim().slice(0, 40) || deviceName();
+    store.set('name', name);
+    const player = new Player({ offsetMs: store.get('offset', 0), volume: store.get('volume', 1) });
+    try {
+      await player.init(); // inside the tap: unlocks audio
+    } catch (e) {
+      console.warn(e);
+      return fail('unsupportedListen');
+    }
+    keepAwake();
+    $('listen-start').hidden = true;
+    $('listen-live').hidden = false;
+    const cfg = await cfgPromise;
+    const session = new ListenerSession({ room: code, iceServers: cfg.iceServers, name, player });
+    bindServerStatus(session);
+    session.addEventListener('fatal', (e) => {
+      session.close();
+      player.close();
+      fail(e.detail.code === 'room-full' ? 'fatalRoomFull' : 'fatalIdTaken');
+    });
+    bindListenerUi(session, player);
+    window.audiosync = { session, player }; // handle for debugging from the console
+    await session.start();
+    window.addEventListener('pagehide', () => {
+      session.close();
+      player.close();
+    });
+  };
+}
+
+function bindListenerUi(session, player) {
+  const stateText = {
+    connecting: 'lsConnecting',
+    'waiting-host': 'lsWaitingHost',
+    'connecting-host': 'lsConnectingHost',
+    connected: 'lsConnected',
+    playing: 'lsPlaying',
+  };
+  const renderState = () => {
+    $('listen-state').textContent = t(stateText[session.state]);
+    $('listen-state').classList.toggle('pill-live', session.state === 'playing');
+    $('listen-orb').classList.toggle('playing', session.state === 'playing');
+  };
+  session.addEventListener('state', renderState);
+  renderState();
+  onLang(renderState);
+
+  const renderAudioState = () => {
+    $('btn-resume').hidden = player.state === 'running';
+  };
+  player.addEventListener('statechange', renderAudioState);
+  $('btn-resume').onclick = async () => {
+    await player.resume();
+    renderAudioState();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      player.resume()?.catch(() => {});
+      keepAwake();
+    }
+  });
+  renderAudioState();
+
+  // Volume
+  const vol = $('volume');
+  vol.value = Math.round(player.volume * 100);
+  const applyVol = () => {
+    $('volume-value').textContent = ltr(`${vol.value}%`);
+    player.setVolume(Number(vol.value) / 100);
+  };
+  vol.oninput = applyVol;
+  vol.onchange = () => store.set('volume', Number(vol.value) / 100);
+  applyVol();
+
+  // Per-device trim
+  const off = $('offset');
+  const setOffset = (v) => {
+    v = Math.max(-500, Math.min(500, Math.round(v)));
+    off.value = v;
+    player.offsetMs = v;
+    $('offset-value').textContent = ms(v, 0, v > 0 ? '+' : '');
+    store.set('offset', v);
+  };
+  off.oninput = () => setOffset(Number(off.value));
+  for (const b of document.querySelectorAll('[data-nudge]')) {
+    b.onclick = () => {
+      const d = Number(b.dataset.nudge);
+      setOffset(d === 0 ? 0 : player.offsetMs + d);
+    };
+  }
+  setOffset(player.offsetMs);
+  onLang(() => setOffset(player.offsetMs));
+
+  // Name
+  const nameLive = $('name-live');
+  nameLive.value = session.name;
+  nameLive.onchange = () => {
+    const name = nameLive.value.trim().slice(0, 40);
+    if (!name) return;
+    store.set('name', name);
+    session.setName(name);
+  };
+
+  // Level meter & stats
+  let level = 0;
+  player.addEventListener('stats', (e) => {
+    level = Math.max(e.detail.peak, level * 0.7);
+    $('listen-meter').style.transform = `scaleX(${Math.min(1, Math.sqrt(level)).toFixed(3)})`;
+  });
+  session.addEventListener('stats', (e) => {
+    const s = e.detail;
+    $('st-clock').textContent = s.synced ? ms(s.clockErrorMs, 1, '±') : '—';
+    $('st-rtt').textContent = fmtMs(s.rttMs, s.rttMs < 10 ? 1 : 0);
+    $('st-buffer').textContent = s.playing ? fmtMs(s.bufferMs) : '—';
+    $('st-error').textContent = s.playing ? fmtMs(s.errorMs, 1) : '—';
+    $('st-latency').textContent = fmtMs(s.outputLatencyMs);
+  });
+  session.addEventListener('config', (e) => {
+    $('st-codec').textContent = e.detail.codec ?? '—';
+  });
+}
+
+// ---------------------------------------------------------------- routing
+
+function route() {
+  const q = new URLSearchParams(location.search);
+  const room = (q.get('room') ?? '').toUpperCase();
+  const hostRoom = (q.get('host') ?? '').toUpperCase();
+  if (ROOM_RE.test(hostRoom)) host(hostRoom);
+  else if (ROOM_RE.test(room)) listen(room);
+  else home();
+}
+
+window.addEventListener('popstate', () => location.reload());
+await initLanguage();
+initSettings();
+route();

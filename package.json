@@ -1,0 +1,15 @@
+{
+  "name": "audiosync",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser-only synchronized playback of captured system audio across devices over WebRTC",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test",
+    "measure": "node scripts/measure-sync.mjs"
+  }
+}

@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#282828" />
+    <meta name="color-scheme" content="light dark" />
+    <title>AudioSync</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/js/theme-presets.js"></script>
+    <script src="/js/theme.js"></script>
+    <script type="module" src="/js/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <rect width="32" height="32" rx="8" />
+          <path d="M8 19v-6M12 22V10M16 25V7M20 22V10M24 19v-6" />
+        </svg>
+        <span>AudioSync</span>
+      </a>
+      <div class="topbar-tools">
+        <span id="server-status" class="pill pill-warn" hidden data-i18n="serverOffline"></span>
+        <label class="lang-picker">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></svg>
+          <select id="lang-select" data-i18n-title="language"></select>
+        </label>
+        <button id="btn-mode" class="icon-btn" type="button">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" /></svg>
+        </button>
+        <button id="btn-settings" class="icon-btn" type="button" data-i18n-title="settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 0 0 18c1 0 1.5-.7 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-7.8-9-7.8z" /><circle cx="7.5" cy="11.5" r="1.2" /><circle cx="10.5" cy="7.5" r="1.2" /><circle cx="15.5" cy="8.5" r="1.2" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <!-- Home -->
+      <section id="view-home" class="view" hidden>
+        <div class="hero">
+          <h1 data-i18n="tagline"></h1>
+          <p class="lead" data-i18n="lead"></p>
+        </div>
+        <div class="home-grid">
+          <article class="card card-action">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 9v6M8 6v12M12 3v18M16 6v12M20 9v6" /></svg>
+            </div>
+            <h2 data-i18n="homeHostTitle"></h2>
+            <p class="muted" data-i18n="homeHostText"></p>
+            <button id="btn-create" class="btn btn-primary" data-i18n="homeHostBtn"></button>
+          </article>
+          <article class="card card-action">
+            <div class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M3 14v-2a9 9 0 0 1 18 0v2" /><rect x="3" y="14" width="4" height="6" rx="1.5" /><rect x="17" y="14" width="4" height="6" rx="1.5" /></svg>
+            </div>
+            <h2 data-i18n="homeJoinTitle"></h2>
+            <p class="muted" data-i18n="homeJoinText"></p>
+            <form id="join-form" class="join-form">
+              <input id="join-code" class="input code-input" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-placeholder="codePlaceholder" />
+              <button class="btn btn-secondary" data-i18n="homeJoinBtn"></button>
+            </form>
+          </article>
+        </div>
+        <section class="how">
+          <h3 data-i18n="howTitle"></h3>
+          <ol>
+            <li data-i18n="how1"></li>
+            <li data-i18n="how2"></li>
+            <li data-i18n="how3"></li>
+          </ol>
+        </section>
+      </section>
+
+      <!-- Host -->
+      <section id="view-host" class="view" hidden>
+        <div class="host-grid">
+          <div class="stack">
+            <article class="card room-card">
+              <div class="room-info">
+                <span class="label" data-i18n="room"></span>
+                <div id="host-code" class="room-code"></div>
+                <span class="label" data-i18n="joinLink"></span>
+                <div class="link-row">
+                  <select id="host-link-select" class="input" hidden></select>
+                  <code id="host-link" class="link"></code>
+                </div>
+                <div class="row">
+                  <button id="btn-copy" class="btn btn-secondary btn-sm" data-i18n="copy"></button>
+                </div>
+                <p id="cert-hint" class="hint" data-i18n="lanCertHint" hidden></p>
+              </div>
+              <figure class="qr">
+                <div id="host-qr"></div>
+                <figcaption class="hint" data-i18n="scanHint"></figcaption>
+              </figure>
+            </article>
+
+            <article class="card">
+              <header class="card-head">
+                <h2 data-i18n="source"></h2>
+                <span id="src-label" class="pill" data-i18n="srcIdle"></span>
+              </header>
+              <div class="meter" aria-hidden="true"><div id="host-meter" class="meter-fill"></div></div>
+              <div id="src-idle" class="row">
+                <button id="btn-capture" class="btn btn-primary" data-i18n="captureBtn"></button>
+                <button id="btn-test" class="btn btn-secondary" data-i18n="testBtn"></button>
+              </div>
+              <div id="src-active" class="row" hidden>
+                <button id="btn-stop" class="btn btn-danger" data-i18n="stopBtn"></button>
+              </div>
+              <p id="src-error" class="error-text" hidden></p>
+              <div class="option">
+                <label class="check">
+                  <input id="chk-sync-here" type="checkbox" />
+                  <span data-i18n="syncHere"></span>
+                </label>
+                <p class="hint" data-i18n="syncHereHint"></p>
+                <p id="sync-here-warning" class="warn-text" hidden></p>
+              </div>
+              <p id="capture-hint" class="hint" data-i18n="captureHint"></p>
+            </article>
+
+            <article class="card">
+              <header class="card-head"><h2 data-i18n="sync"></h2></header>
+              <div class="field">
+                <div class="field-head">
+                  <span data-i18n="latency"></span>
+                  <output id="latency-value" class="value"></output>
+                </div>
+                <input id="latency" type="range" min="120" max="1500" step="10" value="300" />
+                <p class="hint" data-i18n="latencyHint"></p>
+              </div>
+              <div class="row">
+                <button id="btn-beep" class="btn btn-secondary" data-i18n="beepBtn"></button>
+                <span class="hint" data-i18n="beepHint"></span>
+              </div>
+            </article>
+          </div>
+
+          <article class="card devices-card">
+            <header class="card-head">
+              <h2 data-i18n="devices"></h2>
+              <span id="device-count" class="pill">0</span>
+            </header>
+            <p id="no-devices" class="muted" data-i18n="noDevices"></p>
+            <ul id="device-list" class="device-list"></ul>
+          </article>
+        </div>
+      </section>
+
+      <!-- Listener -->
+      <section id="view-listen" class="view" hidden>
+        <div class="listen">
+          <div class="listen-head">
+            <span class="label" data-i18n="listenTitle"></span>
+            <div id="listen-code" class="room-code room-code-sm"></div>
+          </div>
+
+          <div id="listen-start" class="start">
+            <button id="btn-listen" class="orb" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" /></svg>
+            </button>
+            <strong data-i18n="startListening"></strong>
+            <p class="hint" data-i18n="startHint"></p>
+            <label class="field name-field">
+              <span class="label" data-i18n="deviceName"></span>
+              <input id="name-input" class="input" maxlength="40" />
+            </label>
+          </div>
+
+          <div id="listen-live" class="live" hidden>
+            <div id="listen-orb" class="orb orb-live" aria-hidden="true">
+              <div class="orb-ring"></div>
+              <svg viewBox="0 0 24 24"><path d="M4 9v6M8 6v12M12 3v18M16 6v12M20 9v6" /></svg>
+            </div>
+            <div id="listen-state" class="pill"></div>
+            <button id="btn-resume" class="btn btn-primary" data-i18n="resume" hidden></button>
+
+            <div class="meter" aria-hidden="true"><div id="listen-meter" class="meter-fill"></div></div>
+
+            <div class="card controls">
+              <div class="field">
+                <div class="field-head">
+                  <span data-i18n="volume"></span>
+                  <output id="volume-value" class="value"></output>
+                </div>
+                <input id="volume" type="range" min="0" max="100" step="1" value="100" />
+              </div>
+              <div class="field">
+                <div class="field-head">
+                  <span data-i18n="offset"></span>
+                  <output id="offset-value" class="value"></output>
+                </div>
+                <input id="offset" type="range" min="-500" max="500" step="1" value="0" />
+                <div class="range-ends">
+                  <span data-i18n="earlier"></span>
+                  <span data-i18n="later"></span>
+                </div>
+                <div class="nudges">
+                  <button class="btn btn-ghost btn-sm" data-nudge="-10">−10</button>
+                  <button class="btn btn-ghost btn-sm" data-nudge="-1">−1</button>
+                  <button class="btn btn-ghost btn-sm" data-nudge="0" data-i18n="reset"></button>
+                  <button class="btn btn-ghost btn-sm" data-nudge="1">+1</button>
+                  <button class="btn btn-ghost btn-sm" data-nudge="10">+10</button>
+                </div>
+                <p class="hint" data-i18n="offsetHint"></p>
+              </div>
+              <label class="field">
+                <span class="label" data-i18n="deviceName"></span>
+                <input id="name-live" class="input" maxlength="40" />
+              </label>
+            </div>
+
+            <dl class="stats">
+              <div><dt data-i18n="statClock"></dt><dd id="st-clock">—</dd></div>
+              <div><dt data-i18n="statRtt"></dt><dd id="st-rtt">—</dd></div>
+              <div><dt data-i18n="statBuffer"></dt><dd id="st-buffer">—</dd></div>
+              <div><dt data-i18n="statError"></dt><dd id="st-error">—</dd></div>
+              <div><dt data-i18n="statLatency"></dt><dd id="st-latency">—</dd></div>
+              <div><dt data-i18n="statCodec"></dt><dd id="st-codec">—</dd></div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-error" class="view" hidden>
+        <article class="card error-card">
+          <p id="error-text"></p>
+          <a class="btn btn-secondary" href="/" data-i18n="back"></a>
+        </article>
+      </section>
+    </main>
+
+    <dialog id="settings" class="settings">
+      <div class="settings-inner">
+        <header class="settings-head">
+          <h2 data-i18n="settings"></h2>
+          <button id="settings-close" class="icon-btn" type="button" data-i18n-title="close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </header>
+
+        <section class="settings-section">
+          <label class="field">
+            <span class="label" data-i18n="language"></span>
+            <select id="settings-lang" class="input"></select>
+          </label>
+        </section>
+
+        <section class="settings-section">
+          <span class="label" data-i18n="appearance"></span>
+          <fieldset class="segmented">
+            <label><input type="radio" name="theme-mode" value="system" /><span data-i18n="modeSystem"></span></label>
+            <label><input type="radio" name="theme-mode" value="light" /><span data-i18n="modeLight"></span></label>
+            <label><input type="radio" name="theme-mode" value="dark" /><span data-i18n="modeDark"></span></label>
+          </fieldset>
+        </section>
+
+        <section class="settings-section">
+          <span class="label" data-i18n="theme"></span>
+          <p class="hint" data-i18n="themeIntro"></p>
+          <div class="row">
+            <p id="theme-current" class="theme-current"></p>
+            <button id="theme-reset" class="btn btn-ghost btn-sm" type="button" data-i18n="themeReset" hidden></button>
+          </div>
+          <input id="theme-search" class="input" type="search" autocomplete="off" data-i18n-placeholder="themeSearch" />
+          <p id="theme-status" class="theme-status" role="status"></p>
+          <div id="theme-grid" class="theme-grid"></div>
+        </section>
+
+        <section class="settings-section">
+          <h3 class="subhead" data-i18n="themeCommunity"></h3>
+          <p class="hint" data-i18n="themeCommunityHint"></p>
+          <form id="theme-link-form" class="join-form">
+            <input id="theme-link" class="input" type="text" autocomplete="off" placeholder="https://tweakcn.com/themes/…" />
+            <button class="btn btn-secondary" type="submit" data-i18n="themeLoad"></button>
+          </form>
+          <details class="paste">
+            <summary data-i18n="themePaste"></summary>
+            <form id="theme-paste-form" class="stack-sm">
+              <p class="hint" data-i18n="themePasteHint"></p>
+              <textarea id="theme-paste" class="input" spellcheck="false" placeholder=":root {&#10;  --background: oklch(1 0 0);&#10;  --primary: oklch(0.6 0.25 320);&#10;  …&#10;}&#10;.dark { … }"></textarea>
+              <div><button class="btn btn-primary btn-sm" type="submit" data-i18n="themeApply"></button></div>
+            </form>
+          </details>
+        </section>
+      </div>
+    </dialog>
+  </body>
+</html>
