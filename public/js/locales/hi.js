@@ -116,8 +116,6 @@ export default {
   themeDefault: 'डिफ़ॉल्ट',
   themeReset: 'डिफ़ॉल्ट पर रीसेट करें',
   themeSearch: 'थीम खोजें',
-  themeGalleryLoading: 'tweakcn.com से थीम लोड हो रही हैं…',
-  themeGalleryError: 'tweakcn.com गैलरी लोड नहीं हो सकी ({error})। आप फिर भी नीचे थीम पेस्ट कर सकते हैं।',
   themeCommunity: 'कम्युनिटी थीम',
   themeCommunityHint: 'tweakcn.com पर कोई थीम खोलें और उसका लिंक (या नाम) पेस्ट करें।',
   themeLoad: 'थीम लोड करें',

@@ -114,8 +114,6 @@ export default {
   themeDefault: 'Standard',
   themeReset: 'Auf Standard zurücksetzen',
   themeSearch: 'Theme suchen',
-  themeGalleryLoading: 'Themes werden von tweakcn.com geladen…',
-  themeGalleryError: 'Die Galerie von tweakcn.com konnte nicht geladen werden ({error}). Du kannst trotzdem unten ein Theme einfügen.',
   themeCommunity: 'Community-Theme',
   themeCommunityHint: 'Öffne ein Theme auf tweakcn.com und füge seinen Link (oder Namen) ein.',
   themeLoad: 'Theme laden',

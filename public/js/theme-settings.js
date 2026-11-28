@@ -1,17 +1,11 @@
 // Settings dialog: language, light/dark/system appearance and shadcn/ui themes —
-// one list of built-in schemes followed by the tweakcn.com gallery, a community theme by
-// link, or pasted CSS.
+// one list of built-in schemes, a community theme by tweakcn.com link, or pasted CSS.
 import { t, LANGUAGES, currentLanguage, setLanguage, onLanguageChange } from './i18n.js';
 
-const REGISTRY_URL = 'https://tweakcn.com/r/registry.json';
 const THEME_URL = (id) => `https://tweakcn.com/r/themes/${encodeURIComponent(id)}`;
-const GALLERY_KEY = 'audiosync:theme-gallery';
-const GALLERY_TTL = 24 * 60 * 60 * 1000;
 
 const AppTheme = window.AppTheme;
 const $ = (id) => document.getElementById(id);
-let gallery = [];
-let galleryRequested = false;
 let lastStatus = null;
 
 const activeTheme = () => AppTheme.state.theme || AppTheme.DEFAULT_THEME;
@@ -77,8 +71,7 @@ function tile(theme) {
 function render() {
   const query = $('theme-search').value.trim().toLowerCase();
   const matches = (theme) => !query || `${theme.title} ${theme.id}`.toLowerCase().includes(query);
-  // built-in schemes first, then the tweakcn.com gallery, all in one list
-  const themes = [...AppTheme.PRESETS, ...gallery];
+  const themes = [...AppTheme.PRESETS];
   const active = AppTheme.state.theme;
   // a theme loaded by link or pasted gets a tile of its own in the same list
   if (active && !themes.some((p) => p.id === active.id)) themes.unshift(active);
@@ -90,42 +83,6 @@ function markActive() {
   const id = activeTheme()?.id ?? '';
   for (const b of document.querySelectorAll('.theme-tile')) b.setAttribute('aria-pressed', String(b.dataset.id === id));
   describeCurrent();
-}
-
-async function loadGallery() {
-  if (galleryRequested) return;
-  galleryRequested = true;
-  let stored = null;
-  try {
-    stored = JSON.parse(localStorage.getItem(GALLERY_KEY) || 'null');
-  } catch {
-    // ignore
-  }
-  if (stored?.items?.length) {
-    gallery = stored.items;
-    render();
-    if (Date.now() - stored.fetchedAt < GALLERY_TTL) return;
-  } else {
-    render();
-    say('themeGalleryLoading');
-  }
-  try {
-    const response = await fetch(REGISTRY_URL, { cache: 'no-cache' });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const registry = await response.json();
-    const items = (registry.items || []).map((item) => AppTheme.fromRegistryItem(item, `tweakcn:${item.name}`)).filter(Boolean);
-    if (!items.length) throw new Error('empty');
-    gallery = items;
-    try {
-      localStorage.setItem(GALLERY_KEY, JSON.stringify({ fetchedAt: Date.now(), items }));
-    } catch {
-      // too big or storage unavailable: keep it in memory
-    }
-    render();
-    if (lastStatus?.key === 'themeGalleryLoading') say(null);
-  } catch (error) {
-    if (!gallery.length) say('themeGalleryError', { error: error.message }, 'error');
-  }
 }
 
 // tweakcn links: /themes/<id>, /editor/theme?theme=<id>, /r/themes/<id>[.json], or a bare id.
@@ -151,12 +108,6 @@ async function loadByLink(event) {
   const input = $('theme-link');
   const id = themeIdFrom(input.value);
   if (!id) return say('themeLinkInvalid', null, 'error');
-  const known = gallery.find((theme) => theme.id === id);
-  if (known) {
-    AppTheme.save({ theme: known });
-    input.value = '';
-    return say('themeApplied', { theme: known.title }, 'success');
-  }
   say('themeLoading');
   for (const url of [THEME_URL(id), `${THEME_URL(id)}.json`]) {
     try {
@@ -212,7 +163,6 @@ export function initSettings() {
   $('btn-settings').addEventListener('click', () => {
     render();
     dialog.showModal();
-    loadGallery();
   });
   $('settings-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', (e) => {

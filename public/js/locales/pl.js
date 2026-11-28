@@ -114,8 +114,6 @@ export default {
   themeDefault: 'domyślny',
   themeReset: 'Przywróć domyślny',
   themeSearch: 'Znajdź motyw',
-  themeGalleryLoading: 'Wczytywanie motywów z tweakcn.com…',
-  themeGalleryError: 'Nie udało się wczytać galerii tweakcn.com ({error}). Nadal możesz wkleić motyw poniżej.',
   themeCommunity: 'Motyw społeczności',
   themeCommunityHint: 'Otwórz motyw na tweakcn.com i wklej jego link (lub nazwę).',
   themeLoad: 'Wczytaj motyw',

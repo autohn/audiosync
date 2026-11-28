@@ -114,8 +114,6 @@ export default {
   themeDefault: 'стандартна',
   themeReset: 'Повернути стандартну',
   themeSearch: 'Знайти тему',
-  themeGalleryLoading: 'Завантажуємо теми з tweakcn.com…',
-  themeGalleryError: 'Не вдалося завантажити галерею tweakcn.com ({error}). Тему все одно можна вставити нижче.',
   themeCommunity: 'Тема спільноти',
   themeCommunityHint: 'Відкрийте тему на tweakcn.com і вставте її посилання (або назву).',
   themeLoad: 'Завантажити тему',
