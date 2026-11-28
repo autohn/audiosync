@@ -68,9 +68,23 @@ npm test         # юнит-тесты (часы, плеер, пакеты, си
 
 Firefox и Safari не умеют захватывать звук через `getDisplayMedia`, но слушать могут. Опция «Play on this computer in sync with everyone» (включена по умолчанию) выключает звук захваченной вкладки на ведущем компьютере и проигрывает поток там же, с той же задержкой, что у слушателей, так что ведущий звучит вместе со всеми. Chrome фиксирует это при старте захвата (`suppressLocalAudioPlayback` нельзя поменять через `applyConstraints`), поэтому переключение во время захвата вкладки снова открывает выбор вкладки. Звук экрана или окна заглушить в источнике нельзя: в этом случае ведущий компьютер играет раньше остальных, и интерфейс об этом предупреждает.
 
+## Cloudflare
+
+Публичная версия работает на Cloudflare Workers: https://auto.hn/as (сайт на Vercel проксирует `/as/*` на `https://audiosync.audiosync.workers.dev`). Worker в `worker/index.js` отдаёт `public/` как статику, а сигналинг идёт по WebSocket: на каждую комнату один Durable Object, поэтому все устройства комнаты встречаются в одном месте. Комната хранится в его хранилище и переживает засыпание объекта между сообщениями.
+
+```sh
+npm run dev:worker   # Worker локально, http://127.0.0.1:8787
+npm run deploy       # выложить (нужен один раз npx wrangler login)
+MEASURE_URL=https://audiosync.audiosync.workers.dev npm run measure   # проверка выложенной версии
+```
+
+Клиент выбирает транспорт по `/api/config`: если там есть `signalingUrl` (его отдаёт Worker), он подключается по WebSocket напрямую к Worker, мимо прокси; иначе работает по SSE + POST, как с Node-сервером. Все пути в приложении относительные, поэтому оно работает и в корне, и под префиксом вроде `/as/`. `ICE_SERVERS` задаётся переменной Worker в `wrangler.jsonc` или в панели Cloudflare.
+
 ## Project Structure
 
 ```
+worker/index.js        Cloudflare Worker: статика, /api/config, комнаты в Durable Objects (WebSocket)
+wrangler.jsonc         конфиг Worker
 server/
   server.js            статика, /api/config, HTTP + HTTPS
   signaling.js         комнаты и пересылка WebRTC-сигналов (SSE + POST)
