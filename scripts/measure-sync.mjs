@@ -80,6 +80,8 @@ registerProcessor('onset-recorder', OnsetRecorder);`;
 
 try {
   const host = await open(`${base}/?host=${room}`, 'host');
+  // buttons are wired once /api/config has answered, which takes longer over the network
+  await host.waitForFunction(() => window.audiosync?.session);
   await host.click('#btn-test');
   const listeners = [];
   for (const [tag, opts] of [
