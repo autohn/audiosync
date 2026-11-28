@@ -10,6 +10,8 @@
   "scripts": {
     "start": "node server/server.js",
     "test": "node --test",
-    "measure": "node scripts/measure-sync.mjs"
+    "measure": "node scripts/measure-sync.mjs",
+    "dev:worker": "npx wrangler dev",
+    "deploy": "npx wrangler deploy"
   }
 }

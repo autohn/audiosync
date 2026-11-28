@@ -1,6 +1,6 @@
 import { t, initLanguage, onLanguageChange } from './i18n.js';
 import { initSettings } from './theme-settings.js';
-import { newRoomCode, forgetIdentity } from './signaling.js';
+import { newRoomCode, forgetIdentity, configureSignaling } from './signaling.js';
 import { HostSession } from './host.js';
 import { ListenerSession } from './listener.js';
 import { Player } from './player.js';
@@ -78,8 +78,12 @@ function deviceName() {
 
 async function loadConfig() {
   try {
-    const r = await fetch('/api/config', { cache: 'no-store' });
-    if (r.ok) return await r.json();
+    const r = await fetch('api/config', { cache: 'no-store' });
+    if (r.ok) {
+      const cfg = await r.json();
+      configureSignaling(cfg); // WebSocket on Cloudflare, SSE on the Node server
+      return cfg;
+    }
   } catch {
     // fall through
   }
@@ -108,7 +112,7 @@ function home() {
   show('home');
   $('btn-create').onclick = () => {
     const code = newRoomCode();
-    history.pushState(null, '', `/?host=${code}`);
+    history.pushState(null, '', `./?host=${code}`);
     host(code, true);
   };
   $('join-form').onsubmit = (e) => {
@@ -118,7 +122,7 @@ function home() {
       $('join-code').focus();
       return;
     }
-    history.pushState(null, '', `/?room=${code}`);
+    history.pushState(null, '', `./?room=${code}`);
     listen(code);
   };
   $('join-code').oninput = (e) => {
@@ -139,7 +143,7 @@ async function host(code, freshCode = false) {
       session.close();
       forgetIdentity(code, 'host');
       const next = newRoomCode();
-      history.replaceState(null, '', `/?host=${next}`);
+      history.replaceState(null, '', `./?host=${next}`);
       host(next, true);
       return;
     }
@@ -150,12 +154,13 @@ async function host(code, freshCode = false) {
   // Room & share link
   $('host-code').textContent = code;
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-  const bases = local && cfg.lanUrls?.length ? cfg.lanUrls : [location.origin];
+  // Share links keep the page's own path, so they also work under a prefix (auto.hn/as/).
+  const bases = local && cfg.lanUrls?.length ? cfg.lanUrls.map((u) => `${u}/`) : [new URL('./', location.href).href];
   const select = $('host-link-select');
   select.hidden = bases.length < 2;
   select.replaceChildren(...bases.map((b) => new Option(new URL(b).host, b)));
   const renderLink = () => {
-    const url = `${select.value || bases[0]}/?room=${code}`;
+    const url = `${select.value || bases[0]}?room=${code}`;
     $('host-link').textContent = url;
     $('host-qr').innerHTML = qrSvg(url, { dark: '#0b0a10', light: '#ffffff' });
     $('cert-hint').hidden = !(local && cfg.lanUrls?.length);

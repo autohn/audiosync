@@ -1,4 +1,14 @@
-// Signaling client: Server-Sent Events in, POST out. Relays only WebRTC setup messages.
+// Signaling client. Relays only WebRTC setup messages, over one of two transports:
+// - WebSocket, when /api/config names a signalingUrl (the Cloudflare Worker, worker/index.js);
+// - Server-Sent Events in, POST out otherwise (the Node server, server/signaling.js).
+// Paths are relative, so the app also works under a prefix such as auto.hn/as/.
+
+let signalingUrl = null;
+
+/** Called with /api/config before any session starts. */
+export function configureSignaling(config) {
+  signalingUrl = typeof config?.signalingUrl === 'string' ? config.signalingUrl : null;
+}
 
 function randomId(len = 20) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -49,25 +59,53 @@ export class Signaling extends EventTarget {
     this.online = false;
   }
 
+  #query() {
+    return new URLSearchParams({ id: this.id, secret: this.secret, role: this.role, name: this.name ?? '' });
+  }
+
+  #receive(text) {
+    let msg;
+    try {
+      msg = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (msg.type === 'pong') return;
+    if (msg.type === 'error') {
+      this.close();
+      this.dispatchEvent(new CustomEvent('fatal', { detail: { code: msg.code } }));
+      return;
+    }
+    if (msg.type === 'welcome') this.#setOnline(true);
+    this.dispatchEvent(new CustomEvent(msg.type, { detail: msg }));
+  }
+
   connect() {
-    const q = new URLSearchParams({ id: this.id, secret: this.secret, role: this.role, name: this.name ?? '' });
-    this.es = new EventSource(`/api/rooms/${encodeURIComponent(this.room)}/events?${q}`);
-    this.es.onmessage = (e) => {
-      let msg;
-      try {
-        msg = JSON.parse(e.data);
-      } catch {
-        return;
-      }
-      if (msg.type === 'error') {
-        this.close();
-        this.dispatchEvent(new CustomEvent('fatal', { detail: { code: msg.code } }));
-        return;
-      }
-      if (msg.type === 'welcome') this.#setOnline(true);
-      this.dispatchEvent(new CustomEvent(msg.type, { detail: msg }));
-    };
+    this.closed = false;
+    if (signalingUrl) return this.#connectSocket();
+    this.es = new EventSource(`api/rooms/${encodeURIComponent(this.room)}/events?${this.#query()}`);
+    this.es.onmessage = (e) => this.#receive(e.data);
     this.es.onerror = () => this.#setOnline(false); // EventSource reconnects by itself
+  }
+
+  // Unlike EventSource, a WebSocket does not come back by itself: reconnect with backoff.
+  #connectSocket(attempt = 0) {
+    const ws = new WebSocket(`${signalingUrl}${encodeURIComponent(this.room)}/ws?${this.#query()}`);
+    this.ws = ws;
+    let ping = null;
+    ws.onopen = () => {
+      attempt = 0;
+      ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send('{"type":"ping"}'), 25000);
+    };
+    ws.onmessage = (e) => this.#receive(e.data);
+    ws.onclose = () => {
+      clearInterval(ping);
+      if (this.ws !== ws) return;
+      this.#setOnline(false);
+      if (this.closed) return;
+      const delay = Math.min(10000, 1000 * 2 ** attempt) * (0.75 + Math.random() / 2);
+      this.retry = setTimeout(() => this.#connectSocket(attempt + 1), delay);
+    };
   }
 
   #setOnline(v) {
@@ -78,9 +116,15 @@ export class Signaling extends EventTarget {
 
   /** Send in order: an answer must not overtake the ICE candidates that follow it. */
   send(to, data) {
+    if (signalingUrl) {
+      // Sent in order over the one socket; while it is down the message is dropped, as a POST
+      // to an offline peer would be, and the WebRTC side asks again.
+      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ to, data }));
+      return Promise.resolve();
+    }
     const body = JSON.stringify({ id: this.id, secret: this.secret, to, data });
     this.queue = this.queue.then(() =>
-      fetch(`/api/rooms/${encodeURIComponent(this.room)}/signal`, {
+      fetch(`api/rooms/${encodeURIComponent(this.room)}/signal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body,
@@ -90,8 +134,13 @@ export class Signaling extends EventTarget {
   }
 
   close() {
+    this.closed = true;
+    clearTimeout(this.retry);
     this.es?.close();
     this.es = null;
+    const ws = this.ws;
+    this.ws = null;
+    ws?.close();
     this.#setOnline(false);
   }
 }

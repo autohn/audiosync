@@ -7,6 +7,7 @@
 //
 //   npm i --no-save puppeteer-core && npm run measure [-- seconds]
 //   CHROME_PATH=/path/to/chrome npm run measure
+//   MEASURE_URL=https://auto.hn/as npm run measure
 import http from 'node:http';
 import fs from 'node:fs';
 import { createApp } from '../server/server.js';
@@ -33,10 +34,17 @@ if (!chrome) {
 }
 
 const seconds = Number(process.argv[2] ?? 15);
-const { handler, hub } = createApp();
-const server = http.createServer(handler);
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
-const base = `http://localhost:${server.address().port}`;
+// MEASURE_URL tests a running deployment instead (e.g. the Worker, or https://auto.hn/as).
+let hub = null;
+let server = null;
+let base = process.env.MEASURE_URL?.replace(/\/+$/, '');
+if (!base) {
+  const app = createApp();
+  hub = app.hub;
+  server = http.createServer(app.handler);
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  base = `http://localhost:${server.address().port}`;
+}
 const room = `M${Math.floor(Math.random() * 90000 + 10000)}`;
 
 const browser = await puppeteer.launch({
@@ -131,7 +139,7 @@ try {
   if (errors.length) console.log('\npage errors:', errors);
 } finally {
   await browser.close();
-  hub.close();
-  server.closeAllConnections();
-  server.close();
+  hub?.close();
+  server?.closeAllConnections();
+  server?.close();
 }
