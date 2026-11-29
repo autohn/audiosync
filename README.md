@@ -70,7 +70,7 @@ Firefox и Safari не умеют захватывать звук через `ge
 
 ## Cloudflare
 
-Публичная версия работает на Cloudflare Workers: https://auto.hn/as (сайт на Vercel проксирует `/as/*` на `https://audiosync.audiosync.workers.dev`). Worker в `worker/index.js` отдаёт `public/` как статику, а сигналинг идёт по WebSocket: на каждую комнату один Durable Object, поэтому все устройства комнаты встречаются в одном месте. Комната хранится в его хранилище и переживает засыпание объекта между сообщениями.
+Публичная версия работает на Cloudflare Workers: https://auto.hn/as. Приложение лежит в папке `audiosync/` репозитория сайта auto.hn; сайт на Vercel проксирует `/as/*` на `https://audiosync.audiosync.workers.dev`, а свою сборку для изменений только в этой папке пропускает. Все команды ниже запускаются из `audiosync/`. Worker в `worker/index.js` отдаёт `public/` как статику, а сигналинг идёт по WebSocket: на каждую комнату один Durable Object, поэтому все устройства комнаты встречаются в одном месте. Комната хранится в его хранилище и переживает засыпание объекта между сообщениями.
 
 ```sh
 npm run dev:worker   # Worker локально, http://127.0.0.1:8787
