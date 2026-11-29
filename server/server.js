@@ -13,6 +13,7 @@ import { createSelfSignedCert } from './selfsigned.js';
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const CERT_DIR = path.join(ROOT, '.cert');
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -114,6 +115,7 @@ export function createApp({ httpsPort = null, hubOptions } = {}) {
     if (url.pathname === '/api/config') {
       const ips = lanAddresses();
       json(res, 200, {
+        version: VERSION,
         iceServers: iceServers(),
         lanUrls: httpsPort ? ips.map((ip) => `https://${ip}:${httpsPort}`) : [],
       });

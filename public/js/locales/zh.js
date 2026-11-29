@@ -50,6 +50,17 @@ export default {
   latencyHint: '留给传输的时间。越低响应越快，越高越能应对不稳定的 Wi‑Fi。',
   beepBtn: '检查同步',
   beepHint: '所有设备会在同一时刻响 4 声。',
+  calibrateBtn: '自动校准',
+  calibrateHint: '各设备依次发出提示音，本机麦克风收听后自动设置每台设备的微调。请暂停音乐并保持安静。',
+  calStarting: '正在打开麦克风…',
+  calRunning: '正在收听… 还剩约 {seconds} 秒。',
+  calDone: '已调整：{list}。',
+  calNotHeard: '未听到：{names}。请调高它们的音量后重试。',
+  calHostNotHeard: '未听到本机，因此各设备已相互对齐。',
+  calNoDevices: '还没有就绪的设备。',
+  calNothingHeard: '什么都没听到。请检查麦克风和音量后重试。',
+  calErrMic: '麦克风权限被拒绝。',
+  calErrFailed: '校准失败。',
 
   // Host: devices
   devices: '设备',

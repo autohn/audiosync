@@ -50,6 +50,17 @@ export default {
   latencyHint: 'Margem de tempo para a entrega. Menor é mais ágil; maior aguenta Wi‑Fi fraco.',
   beepBtn: 'Testar sincronia',
   beepHint: 'Todos os dispositivos apitam 4 vezes ao mesmo tempo.',
+  calibrateBtn: 'Calibrar automaticamente',
+  calibrateHint: 'O microfone deste computador escuta enquanto cada dispositivo emite um sinal por vez e depois ajusta o atraso de cada um. Pause a música e mantenha silêncio.',
+  calStarting: 'Abrindo o microfone…',
+  calRunning: 'Ouvindo… faltam cerca de {seconds} s.',
+  calDone: 'Ajustado: {list}.',
+  calNotHeard: 'Não ouvido: {names}. Aumente o volume deles e tente de novo.',
+  calHostNotHeard: 'Este computador não foi ouvido, então os dispositivos foram alinhados entre si.',
+  calNoDevices: 'Nenhum dispositivo está pronto ainda.',
+  calNothingHeard: 'Nada foi ouvido. Verifique o microfone e o volume e tente de novo.',
+  calErrMic: 'O acesso ao microfone foi negado.',
+  calErrFailed: 'A calibração falhou.',
 
   // Host: devices
   devices: 'Dispositivos',

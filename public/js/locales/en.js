@@ -50,6 +50,17 @@ export default {
   latencyHint: 'Time budget for delivery. Lower is snappier, higher survives weak Wi‑Fi.',
   beepBtn: 'Check sync',
   beepHint: 'Every device beeps 4 times at the same moment.',
+  calibrateBtn: 'Auto-calibrate',
+  calibrateHint: 'This computer’s microphone listens while each device chirps in turn, then every device’s trim is set. Pause the music and keep the room quiet.',
+  calStarting: 'Opening the microphone…',
+  calRunning: 'Listening… about {seconds} s left.',
+  calDone: 'Adjusted: {list}.',
+  calNotHeard: 'Not heard: {names}. Turn their volume up and try again.',
+  calHostNotHeard: 'This computer wasn’t heard, so the devices were lined up with each other.',
+  calNoDevices: 'No device is ready yet.',
+  calNothingHeard: 'Nothing was heard. Check the microphone and the volume, then try again.',
+  calErrMic: 'Microphone access was denied.',
+  calErrFailed: 'Calibration failed.',
 
   // Host: devices
   devices: 'Devices',

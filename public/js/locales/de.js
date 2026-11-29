@@ -48,6 +48,17 @@ export default {
   latencyHint: 'Zeitpuffer für die Übertragung. Niedriger reagiert schneller, höher übersteht schwaches Wi‑Fi.',
   beepBtn: 'Sync prüfen',
   beepHint: 'Alle Geräte piepen 4-mal im selben Moment.',
+  calibrateBtn: 'Automatisch kalibrieren',
+  calibrateHint: 'Das Mikrofon dieses Computers hört zu, während jedes Gerät nacheinander zirpt, und stellt dann die Feinabstimmung jedes Geräts ein. Musik pausieren und für Ruhe sorgen.',
+  calStarting: 'Mikrofon wird geöffnet…',
+  calRunning: 'Höre zu… noch etwa {seconds} s.',
+  calDone: 'Angepasst: {list}.',
+  calNotHeard: 'Nicht gehört: {names}. Lautstärke erhöhen und erneut versuchen.',
+  calHostNotHeard: 'Dieser Computer war nicht zu hören, daher wurden die Geräte untereinander abgeglichen.',
+  calNoDevices: 'Noch kein Gerät bereit.',
+  calNothingHeard: 'Nichts gehört. Mikrofon und Lautstärke prüfen und erneut versuchen.',
+  calErrMic: 'Der Mikrofonzugriff wurde verweigert.',
+  calErrFailed: 'Kalibrierung fehlgeschlagen.',
 
   // Host: devices
   devices: 'Geräte',

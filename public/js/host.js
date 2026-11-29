@@ -8,6 +8,7 @@ import { Signaling } from './signaling.js';
 import { Capture } from './capture.js';
 import { encodePcmPacket, OpusPacketEncoder, opusEncodeSupported } from './codecs.js';
 import { Player, Beeper } from './player.js';
+import { MicRecorder, ROUNDS, SLOT_MS, WINDOW, chirpTemplate, findArrival, robustDelay, trimsFor } from './calibration.js';
 
 const MAX_BUFFERED = 512 * 1024;
 
@@ -37,12 +38,19 @@ export class HostSession extends EventTarget {
     s.addEventListener('peer-joined', (e) => {
       if (e.detail.peer.role === 'listener') this.#ensurePeer(e.detail.peer);
     });
-    s.addEventListener('peer-left', (e) => this.#removePeer(e.detail.id));
+    s.addEventListener('peer-left', (e) => {
+      // Audio flows peer to peer: a listener whose signaling dropped (screen off, network
+      // blip) keeps playing, and is only dropped once its WebRTC connection is gone too.
+      const peer = this.peers.get(e.detail.id);
+      if (peer?.pc?.connectionState === 'connected') peer.away = true;
+      else this.removePeer(e.detail.id);
+    });
     s.addEventListener('signal', (e) => {
       const { from, data } = e.detail;
       const peer = this.peers.get(from);
       if (data?.request === 'offer') {
-        if (peer) peer.restartIfStale();
+        // The listener has no working connection, whatever ours says (e.g. it reloaded).
+        if (peer) peer.restartIfStale(true);
         else this.#ensurePeer({ id: from, name: '' });
         return;
       }
@@ -57,6 +65,7 @@ export class HostSession extends EventTarget {
     const existing = this.peers.get(info.id);
     if (existing) {
       if (info.name) existing.name = info.name;
+      existing.away = false;
       existing.restartIfStale();
       this.#changed();
       return;
@@ -67,7 +76,7 @@ export class HostSession extends EventTarget {
     this.#changed();
   }
 
-  #removePeer(id) {
+  removePeer(id) {
     this.peers.get(id)?.close();
     if (this.peers.delete(id)) this.#changed();
   }
@@ -173,15 +182,27 @@ export class HostSession extends EventTarget {
 
   /** Play the stream on the host too, in sync with everyone else. Call from a user gesture. */
   async setMonitor(on) {
+    this.monitorWanted = on;
     if (!on) {
       this.monitor?.close();
       this.monitor = null;
       return;
     }
-    if (this.monitor) return;
+    if (this.monitor || this.monitorStarting) return;
     const player = new Player({ latencyMs: this.latencyMs });
     player.clockOffset = () => 0;
-    await player.init();
+    this.monitorStarting = true;
+    try {
+      await player.init();
+    } catch (e) {
+      player.close();
+      throw e;
+    } finally {
+      this.monitorStarting = false;
+    }
+    // Turned off (or the session closed) while starting: don't leave a second player running.
+    if (!this.monitorWanted) return player.close();
+    player.latencyMs = this.latencyMs;
     this.monitor = player;
   }
 
@@ -196,10 +217,67 @@ export class HostSession extends EventTarget {
     for (let k = 0; k < msg.count; k++) local.beepAt(msg.at + k * msg.interval, k === 0);
   }
 
+  /**
+   * Auto calibration (see calibration.js): this computer and each synced listener chirp
+   * in turn, ROUNDS times (listeners without their trim), and every listener heard gets
+   * the trim that lines it up with this computer. Call from a click. Resolves to null when no listener is ready, else
+   * { hostHeard, devices: [{ name, trimMs | null }] }. `onListening(ms)` fires once
+   * chirps are scheduled, with how long the recording will take.
+   */
+  async calibrate(onListening) {
+    const peers = [...this.peers.values()].filter((p) => p.ready && p.stats?.synced);
+    if (!peers.length) return null;
+    // Both before any await: this runs inside the click, so audio is allowed.
+    const local = this.monitor ?? (this.beeper ??= new Beeper());
+    const mic = new MicRecorder();
+    this.mic = mic;
+    try {
+      await mic.start();
+      if (local === this.beeper) await this.beeper.ready();
+      const order = [local, ...peers];
+      const start = performance.now() + 1500;
+      const slots = [];
+      for (let r = 0; r < ROUNDS; r++) {
+        order.forEach((_, who) => slots.push({ who, at: start + (r * order.length + who) * SLOT_MS }));
+      }
+      const timesOf = (who) => slots.filter((s) => s.who === who).map((s) => s.at);
+      peers.forEach((p, i) => p.send({ type: 'chirp', at: timesOf(i + 1) }));
+      for (const at of timesOf(0)) local.chirpAt(at);
+
+      const end = slots.at(-1).at + WINDOW.after + 200;
+      onListening?.(end - performance.now());
+      await new Promise((r) => setTimeout(r, end - performance.now()));
+      if (this.mic !== mic) throw new Error('stopped');
+
+      const template = chirpTemplate(mic.sampleRate);
+      const delays = order.map(() => []);
+      for (const s of slots) {
+        const { samples, perfAt } = mic.window(s.at - WINDOW.before, s.at + WINDOW.after);
+        const i = findArrival(samples, template);
+        if (i !== null) delays[s.who].push(perfAt(i) - s.at);
+      }
+      const [hostDelay, ...peerDelays] = delays.map(robustDelay);
+      const trims = trimsFor(hostDelay, peerDelays);
+      peers.forEach((p, i) => {
+        if (trims[i] !== null) p.send({ type: 'trim', ms: trims[i] });
+      });
+      return {
+        hostHeard: hostDelay !== null,
+        devices: peers.map((p, i) => ({ name: p.name || p.id.slice(0, 6), trimMs: trims[i] })),
+      };
+    } finally {
+      mic.stop();
+      if (this.mic === mic) this.mic = null;
+    }
+  }
+
   close() {
+    this.mic?.stop();
+    this.mic = null;
     this.stopCapture(false);
     for (const p of this.peers.values()) p.close();
     this.peers.clear();
+    this.monitorWanted = false;
     this.monitor?.close();
     this.beeper?.close();
     this.signaling.close();
@@ -256,20 +334,26 @@ class HostPeer {
       if (this.clock.readyState === 'open') this.clock.send(res.buffer);
     };
 
-    const offer = await pc.createOffer();
-    if (gen !== this.gen) return;
-    await pc.setLocalDescription(offer);
-    s.signaling.send(this.id, { gen, sdp: pc.localDescription.toJSON() });
+    try {
+      const offer = await pc.createOffer();
+      if (gen !== this.gen) return;
+      await pc.setLocalDescription(offer);
+      if (gen !== this.gen) return;
+      s.signaling.send(this.id, { gen, sdp: pc.localDescription.toJSON() });
+    } catch (e) {
+      if (gen === this.gen) console.warn('offer failed', e);
+    }
   }
 
   async onSignal(data) {
-    if (!data || data.gen !== this.gen || !this.pc) return;
+    const pc = this.pc;
+    if (!data || data.gen !== this.gen || !pc) return;
     try {
       if (data.sdp) {
-        await this.pc.setRemoteDescription(data.sdp);
-        for (const c of this.pendingCandidates.splice(0)) await this.pc.addIceCandidate(c);
+        await pc.setRemoteDescription(data.sdp);
+        for (const c of this.pendingCandidates.splice(0)) await pc.addIceCandidate(c);
       } else if (data.candidate) {
-        if (this.pc.remoteDescription) await this.pc.addIceCandidate(data.candidate);
+        if (pc.remoteDescription) await pc.addIceCandidate(data.candidate);
         else this.pendingCandidates.push(data.candidate);
       }
     } catch (e) {
@@ -309,15 +393,20 @@ class HostPeer {
     this.restartTimer = setTimeout(() => this.restart(), ms);
   }
 
-  /** Re-offer unless a connection is healthy or still being set up. */
-  restartIfStale() {
+  /**
+   * Re-offer unless a connection is still being set up, or is healthy and the listener did not
+   * ask: after a reload ours may still read 'connected' for many seconds while theirs is gone.
+   */
+  restartIfStale(requested = false) {
     const st = this.pc?.connectionState;
     const young = performance.now() - this.createdAt < 3000;
-    if (st === 'connected' || ((st === 'new' || st === 'connecting') && young)) return;
+    if ((st === 'connected' && !requested) || ((st === 'new' || st === 'connecting') && young)) return;
     this.restart();
   }
 
   restart() {
+    // A listener that left signaling can't receive an offer: drop it instead.
+    if (this.away) return this.session.removePeer(this.id);
     this.#closePc();
     this.connect();
   }

@@ -1277,3 +1277,15 @@ button.orb {
   color: var(--warn);
   font-size: 13px;
 }
+
+/* Build version, quietly in the corner. */
+.app-version {
+  position: fixed;
+  right: 10px;
+  bottom: 8px;
+  font: 11px/1 var(--font-mono);
+  color: var(--muted-foreground);
+  opacity: 0.6;
+  pointer-events: none;
+  user-select: none;
+}

@@ -1,6 +1,6 @@
 {
   "name": "audiosync",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Browser-only synchronized playback of captured system audio across devices over WebRTC",
   "type": "module",

@@ -50,6 +50,17 @@ export default {
   latencyHint: 'İletim için ayrılan süre. Düşük değer daha hızlı tepki verir, yüksek değer zayıf Wi‑Fi’ye dayanır.',
   beepBtn: 'Senkronu kontrol et',
   beepHint: 'Tüm cihazlar aynı anda 4 kez bip sesi çıkarır.',
+  calibrateBtn: 'Otomatik kalibre et',
+  calibrateHint: 'Her cihaz sırayla sinyal verirken bu bilgisayarın mikrofonu dinler, ardından her cihazın ince ayarını yapar. Müziği duraklatın ve ortamı sessiz tutun.',
+  calStarting: 'Mikrofon açılıyor…',
+  calRunning: 'Dinleniyor… yaklaşık {seconds} sn kaldı.',
+  calDone: 'Ayarlandı: {list}.',
+  calNotHeard: 'Duyulmadı: {names}. Seslerini açıp yeniden deneyin.',
+  calHostNotHeard: 'Bu bilgisayar duyulmadı, bu yüzden cihazlar birbirine göre hizalandı.',
+  calNoDevices: 'Henüz hazır cihaz yok.',
+  calNothingHeard: 'Hiçbir şey duyulmadı. Mikrofonu ve ses düzeyini kontrol edip yeniden deneyin.',
+  calErrMic: 'Mikrofon erişimi reddedildi.',
+  calErrFailed: 'Kalibrasyon başarısız oldu.',
 
   // Host: devices
   devices: 'Cihazlar',

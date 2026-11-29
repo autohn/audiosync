@@ -50,6 +50,17 @@ export default {
   latencyHint: 'Margen de tiempo para la entrega. Menos es más ágil; más aguanta un Wi‑Fi débil.',
   beepBtn: 'Comprobar sincronía',
   beepHint: 'Todos los dispositivos pitan 4 veces a la vez.',
+  calibrateBtn: 'Calibrar automáticamente',
+  calibrateHint: 'El micrófono de este ordenador escucha mientras cada dispositivo emite un chirrido por turno y luego ajusta el retardo de cada uno. Pausa la música y mantén silencio.',
+  calStarting: 'Abriendo el micrófono…',
+  calRunning: 'Escuchando… quedan unos {seconds} s.',
+  calDone: 'Ajustado: {list}.',
+  calNotHeard: 'No se oyó: {names}. Sube su volumen e inténtalo de nuevo.',
+  calHostNotHeard: 'No se oyó este ordenador, así que los dispositivos se alinearon entre sí.',
+  calNoDevices: 'Aún no hay ningún dispositivo listo.',
+  calNothingHeard: 'No se oyó nada. Revisa el micrófono y el volumen e inténtalo de nuevo.',
+  calErrMic: 'Se denegó el acceso al micrófono.',
+  calErrFailed: 'La calibración falló.',
 
   // Host: devices
   devices: 'Dispositivos',

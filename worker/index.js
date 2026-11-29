@@ -3,6 +3,7 @@
 // over WebSocket, one Durable Object per room, so every device of a room meets in one place.
 // Audio still flows browser-to-browser over WebRTC and never passes through here.
 import { DurableObject } from 'cloudflare:workers';
+import pkg from '../package.json';
 
 const ROOM_RE = /^[A-Z0-9]{4,12}$/;
 const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -34,6 +35,7 @@ export default {
       // The page may be served through a proxy (auto.hn/as); the WebSocket goes straight here.
       const origin = env.PUBLIC_ORIGIN || url.origin;
       return json({
+        version: pkg.version,
         iceServers: iceServers(env),
         lanUrls: [],
         signalingUrl: `${origin.replace(/^http/, 'ws')}/api/rooms/`,

@@ -7,6 +7,7 @@
 // Bluetooth speaker's extra delay).
 import { ContextClock, LinearFit } from './clock.js';
 import { SAMPLE_RATE } from './packet.js';
+import { scheduleChirp } from './calibration.js';
 
 export class Player extends EventTarget {
   constructor({ latencyMs = 300, offsetMs = 0, volume = 1 } = {}) {
@@ -126,6 +127,11 @@ export class Player extends EventTarget {
     if (this.ctx) scheduleBeep(this.ctx, this.clock, this.gain, localPerf + this.offsetMs, accent);
   }
 
+  /** Calibration chirp at local time `localPerf`, without this device's trim: calibration measures it from 0. */
+  chirpAt(localPerf) {
+    if (this.ctx) scheduleChirp(this.ctx, this.clock, this.gain, localPerf);
+  }
+
   get outputLatencyMs() {
     return ((this.ctx?.outputLatency || 0) + (this.ctx?.baseLatency || 0)) * 1000;
   }
@@ -176,6 +182,10 @@ export class Beeper {
 
   beepAt(perf, accent = false) {
     return scheduleBeep(this.ctx, this.clock, this.ctx.destination, perf, accent);
+  }
+
+  chirpAt(perf) {
+    return scheduleChirp(this.ctx, this.clock, this.ctx.destination, perf);
   }
 
   close() {

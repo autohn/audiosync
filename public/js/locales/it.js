@@ -50,6 +50,17 @@ export default {
   latencyHint: 'Tempo concesso per la consegna. Più basso è più reattivo, più alto regge un Wi‑Fi debole.',
   beepBtn: 'Verifica sincronia',
   beepHint: 'Ogni dispositivo emette 4 bip nello stesso istante.',
+  calibrateBtn: 'Calibrazione automatica',
+  calibrateHint: 'Il microfono di questo computer ascolta mentre ogni dispositivo emette un segnale a turno, poi regola il ritardo di ciascuno. Metti in pausa la musica e fai silenzio.',
+  calStarting: 'Apertura del microfono…',
+  calRunning: 'In ascolto… circa {seconds} s rimanenti.',
+  calDone: 'Regolato: {list}.',
+  calNotHeard: 'Non sentito: {names}. Alza il loro volume e riprova.',
+  calHostNotHeard: 'Questo computer non è stato sentito, quindi i dispositivi sono stati allineati tra loro.',
+  calNoDevices: 'Nessun dispositivo è ancora pronto.',
+  calNothingHeard: 'Non si è sentito nulla. Controlla il microfono e il volume, poi riprova.',
+  calErrMic: 'L’accesso al microfono è stato negato.',
+  calErrFailed: 'Calibrazione non riuscita.',
 
   // Host: devices
   devices: 'Dispositivi',

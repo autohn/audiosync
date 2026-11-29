@@ -48,6 +48,17 @@ export default {
   latencyHint: 'Zapas czasu na dostarczenie. Mniej — szybsza reakcja, więcej — odporność na słabe Wi‑Fi.',
   beepBtn: 'Sprawdź synchronizację',
   beepHint: 'Każde urządzenie zapiszczy 4 razy w tej samej chwili.',
+  calibrateBtn: 'Kalibruj automatycznie',
+  calibrateHint: 'Mikrofon tego komputera słucha, gdy każde urządzenie po kolei wydaje sygnał, a potem ustawia korektę każdego z nich. Zatrzymaj muzykę i zachowaj ciszę.',
+  calStarting: 'Otwieranie mikrofonu…',
+  calRunning: 'Nasłuchiwanie… zostało około {seconds} s.',
+  calDone: 'Dostrojono: {list}.',
+  calNotHeard: 'Nie usłyszano: {names}. Zwiększ ich głośność i spróbuj ponownie.',
+  calHostNotHeard: 'Nie usłyszano tego komputera, więc urządzenia zostały wyrównane między sobą.',
+  calNoDevices: 'Żadne urządzenie nie jest jeszcze gotowe.',
+  calNothingHeard: 'Nic nie usłyszano. Sprawdź mikrofon i głośność, a potem spróbuj ponownie.',
+  calErrMic: 'Odmówiono dostępu do mikrofonu.',
+  calErrFailed: 'Kalibracja nie powiodła się.',
 
   // Host: devices
   devices: 'Urządzenia',

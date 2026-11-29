@@ -50,6 +50,17 @@ export default {
   latencyHint: 'Temps alloué à l’acheminement. Plus court, c’est plus réactif ; plus long, ça tient mieux sur un Wi‑Fi faible.',
   beepBtn: 'Vérifier la synchro',
   beepHint: 'Chaque appareil bipe 4 fois au même moment.',
+  calibrateBtn: 'Calibrer automatiquement',
+  calibrateHint: 'Le micro de cet ordinateur écoute pendant que chaque appareil émet un signal à tour de rôle, puis règle le décalage de chacun. Mettez la musique en pause et gardez le silence.',
+  calStarting: 'Ouverture du micro…',
+  calRunning: 'Écoute… encore environ {seconds} s.',
+  calDone: 'Ajusté : {list}.',
+  calNotHeard: 'Non entendu : {names}. Montez leur volume et réessayez.',
+  calHostNotHeard: 'Cet ordinateur n’a pas été entendu : les appareils ont été alignés entre eux.',
+  calNoDevices: 'Aucun appareil n’est encore prêt.',
+  calNothingHeard: 'Rien n’a été entendu. Vérifiez le micro et le volume, puis réessayez.',
+  calErrMic: 'L’accès au micro a été refusé.',
+  calErrFailed: 'Le calibrage a échoué.',
 
   // Host: devices
   devices: 'Appareils',

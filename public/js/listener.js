@@ -6,7 +6,7 @@ import { decodePcmPacket, OpusPacketDecoder, OPUS_DELAY_FRAMES, opusDecodeSuppor
 
 /**
  * Events: 'state' (detail: 'connecting' | 'waiting-host' | 'connecting-host' | 'connected' | 'playing'),
- * 'config', 'stats', 'fatal'.
+ * 'config', 'stats', 'trim' (detail: this device's new trim in ms, from calibration), 'fatal'.
  */
 export class ListenerSession extends EventTarget {
   constructor({ room, iceServers, name, player }) {
@@ -32,26 +32,18 @@ export class ListenerSession extends EventTarget {
     this.opusSupported = await opusDecodeSupported();
     const s = this.signaling;
     s.addEventListener('welcome', (e) => {
-      this.hostId = e.detail.hostId;
-      if (this.hostId) {
-        this.#setState('connecting-host');
-        // After a reload the host may still hold our old connection: ask for a fresh one.
-        if (!this.#connected()) s.send(this.hostId, { request: 'offer' });
-      } else {
-        this.#setState('waiting-host');
-      }
+      if (e.detail.hostId) this.#hostHere(e.detail.hostId);
+      else if (this.#connected()) this.hostLeft = true;
+      else this.#hostGone();
     });
     s.addEventListener('peer-joined', (e) => {
-      if (e.detail.peer.role !== 'host') return;
-      this.hostId = e.detail.peer.id;
-      if (!this.#connected()) this.#setState('connecting-host');
+      if (e.detail.peer.role === 'host') this.#hostHere(e.detail.peer.id);
     });
     s.addEventListener('peer-left', (e) => {
       if (e.detail.id !== this.hostId) return;
-      this.hostId = null;
-      this.#closePc();
-      this.player.reset();
-      this.#setState('waiting-host');
+      // Audio flows peer to peer: keep playing while the connection lasts.
+      if (this.#connected()) this.hostLeft = true;
+      else this.#hostGone();
     });
     s.addEventListener('signal', (e) => {
       if (e.detail.from === this.hostId) this.#onSignal(e.detail.data);
@@ -70,6 +62,28 @@ export class ListenerSession extends EventTarget {
     return this.pc?.connectionState === 'connected';
   }
 
+  #hostHere(id) {
+    this.hostId = id;
+    this.hostLeft = false;
+    if (this.#connected()) return;
+    this.#setState('connecting-host');
+    // The host may still hold our old connection (after a reload, or its own reconnect): ask for a fresh one.
+    this.#requestOffer();
+  }
+
+  #hostGone() {
+    this.hostId = null;
+    this.hostLeft = false;
+    this.#closePc();
+    this.player.reset();
+    this.#setState('waiting-host');
+  }
+
+  #requestOffer() {
+    this.offerAskedAt = performance.now();
+    if (this.hostId) this.signaling.send(this.hostId, { request: 'offer' });
+  }
+
   #setState(st) {
     if (this.state === st) return;
     this.state = st;
@@ -82,13 +96,18 @@ export class ListenerSession extends EventTarget {
       if (data.sdp?.type === 'offer') {
         this.#closePc();
         this.gen = data.gen;
+        this.offerAskedAt = performance.now();
         this.pendingCandidates = [];
-        this.#createPc();
-        await this.pc.setRemoteDescription(data.sdp);
-        for (const c of this.pendingCandidates.splice(0)) await this.pc.addIceCandidate(c);
-        const answer = await this.pc.createAnswer();
-        await this.pc.setLocalDescription(answer);
-        this.signaling.send(this.hostId, { gen: data.gen, sdp: this.pc.localDescription.toJSON() });
+        // A newer offer can arrive during any await below: stop once this pc is replaced.
+        const pc = this.#createPc();
+        await pc.setRemoteDescription(data.sdp);
+        if (this.pc !== pc) return;
+        for (const c of this.pendingCandidates.splice(0)) await pc.addIceCandidate(c);
+        const answer = await pc.createAnswer();
+        if (this.pc !== pc) return;
+        await pc.setLocalDescription(answer);
+        if (this.pc !== pc) return;
+        this.signaling.send(this.hostId, { gen: data.gen, sdp: pc.localDescription.toJSON() });
       } else if (data.candidate && data.gen === this.gen && this.pc) {
         if (this.pc.remoteDescription) await this.pc.addIceCandidate(data.candidate);
         else this.pendingCandidates.push(data.candidate);
@@ -112,11 +131,15 @@ export class ListenerSession extends EventTarget {
         clearTimeout(this.retryTimer);
         this.#setState('connected');
       } else if (st === 'failed' || st === 'disconnected') {
+        // The host already left signaling: this connection was all that was left of it.
+        if (st === 'failed' && this.hostLeft) return this.#hostGone();
         this.#setState('connecting-host');
+        this.offerAskedAt = performance.now(); // the retry below asks; the watchdog waits
         clearTimeout(this.retryTimer);
         this.retryTimer = setTimeout(
           () => {
-            if (this.hostId && !this.#connected()) this.signaling.send(this.hostId, { request: 'offer' });
+            if (this.hostLeft) this.#hostGone();
+            else if (this.hostId && !this.#connected()) this.#requestOffer();
           },
           st === 'failed' ? 1000 : 8000,
         );
@@ -129,6 +152,7 @@ export class ListenerSession extends EventTarget {
       else if (ch.label === 'clock') this.#setupClock(ch);
       else if (ch.label === 'audio') ch.onmessage = (ev) => this.#onAudio(ev.data);
     };
+    return pc;
   }
 
   #setupCtrl(ch) {
@@ -158,6 +182,13 @@ export class ListenerSession extends EventTarget {
         const offset = this.clockSync.offsetAt(performance.now());
         if (!Number.isFinite(offset)) return;
         for (let k = 0; k < m.count; k++) this.player.beepAt(m.at + k * m.interval - offset, k === 0);
+      } else if (m.type === 'chirp' && Array.isArray(m.at)) {
+        // Calibration: the host listens for these with its microphone.
+        const offset = this.clockSync.offsetAt(performance.now());
+        if (!Number.isFinite(offset)) return;
+        for (const at of m.at.slice(0, 64)) if (Number.isFinite(at)) this.player.chirpAt(at - offset);
+      } else if (m.type === 'trim' && Number.isFinite(m.ms)) {
+        this.dispatchEvent(new CustomEvent('trim', { detail: m.ms }));
       }
     };
   }
@@ -202,7 +233,13 @@ export class ListenerSession extends EventTarget {
   }
 
   #tick() {
-    if (this.state === 'playing' && performance.now() - this.lastAudioAt > 1500) this.#setState('connected');
+    const now = performance.now();
+    if (this.state === 'playing' && now - this.lastAudioAt > 1500) this.#setState('connected');
+    // Watchdog: a lost request or offer would otherwise leave us waiting for good. It leaves a
+    // connection that is still being set up alone (ICE may be slow) and repeats until one arrives.
+    const st = this.pc?.connectionState;
+    const broken = !this.pc || st === 'failed' || st === 'disconnected' || st === 'closed';
+    if (this.hostId && !this.hostLeft && broken && now - (this.offerAskedAt ?? 0) > 8000) this.#requestOffer();
     const p = this.player.stats;
     const stats = {
       type: 'stats',

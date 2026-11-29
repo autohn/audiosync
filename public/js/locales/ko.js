@@ -50,6 +50,17 @@ export default {
   latencyHint: '전송에 쓰는 시간이에요. 짧을수록 반응이 빠르고, 길수록 불안정한 Wi‑Fi에서도 잘 버텨요.',
   beepBtn: '동기화 확인',
   beepHint: '모든 기기가 같은 순간에 4번 삐 소리를 내요.',
+  calibrateBtn: '자동 보정',
+  calibrateHint: '각 기기가 차례로 신호음을 내면 이 컴퓨터의 마이크가 듣고 기기마다 보정값을 설정해요. 음악을 멈추고 조용히 해 주세요.',
+  calStarting: '마이크를 여는 중…',
+  calRunning: '듣는 중… 약 {seconds}초 남음.',
+  calDone: '조정됨: {list}.',
+  calNotHeard: '들리지 않음: {names}. 볼륨을 높이고 다시 시도하세요.',
+  calHostNotHeard: '이 컴퓨터 소리가 들리지 않아 기기끼리 맞췄어요.',
+  calNoDevices: '아직 준비된 기기가 없어요.',
+  calNothingHeard: '아무것도 들리지 않았어요. 마이크와 볼륨을 확인하고 다시 시도하세요.',
+  calErrMic: '마이크 접근이 거부되었어요.',
+  calErrFailed: '보정에 실패했어요.',
 
   // Host: devices
   devices: '기기',

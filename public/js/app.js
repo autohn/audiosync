@@ -76,18 +76,30 @@ function deviceName() {
   return name;
 }
 
-async function loadConfig() {
-  try {
-    const r = await fetch('api/config', { cache: 'no-store' });
-    if (r.ok) {
-      const cfg = await r.json();
-      configureSignaling(cfg); // WebSocket on Cloudflare, SSE on the Node server
-      return cfg;
+let configPromise = null;
+function loadConfig() {
+  configPromise ??= (async () => {
+    try {
+      const r = await fetch('api/config', { cache: 'no-store' });
+      if (r.ok) {
+        const cfg = await r.json();
+        configureSignaling(cfg); // WebSocket on Cloudflare, SSE on the Node server
+        return cfg;
+      }
+    } catch {
+      // fall through
     }
-  } catch {
-    // fall through
-  }
-  return { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }], lanUrls: [] };
+    return { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }], lanUrls: [] };
+  })();
+  return configPromise;
+}
+
+function showVersion() {
+  loadConfig().then((cfg) => {
+    if (typeof cfg.version !== 'string') return;
+    $('app-version').textContent = ltr(`v${cfg.version}`);
+    $('app-version').hidden = false;
+  });
 }
 
 function bindServerStatus(session) {
@@ -277,6 +289,47 @@ async function host(code, freshCode = false) {
   applyLatency();
   $('btn-beep').onclick = () => session.beep();
 
+  // Auto calibration: status is kept as data so it re-renders in another language.
+  let cal = null; // { key, vars } while running or on error, { result } when done
+  const signed = (v) => ms(v, 0, v > 0 ? '+' : '');
+  const renderCal = () => {
+    const el = $('calibrate-status');
+    el.hidden = !cal;
+    if (!cal) return;
+    if (!cal.result) {
+      el.textContent = t(cal.key, cal.vars);
+      return;
+    }
+    const heard = cal.result.devices.filter((d) => d.trimMs !== null);
+    const missed = cal.result.devices.filter((d) => d.trimMs === null);
+    if (!heard.length) {
+      el.textContent = t('calNothingHeard');
+      return;
+    }
+    const parts = [t('calDone', { list: heard.map((d) => `${d.name} ${signed(Math.round(d.trimMs))}`).join(', ') })];
+    if (missed.length) parts.push(t('calNotHeard', { names: missed.map((d) => d.name).join(', ') }));
+    if (!cal.result.hostHeard) parts.push(t('calHostNotHeard'));
+    el.textContent = parts.join(' ');
+  };
+  $('btn-calibrate').onclick = async () => {
+    const btn = $('btn-calibrate');
+    btn.disabled = true;
+    cal = { key: 'calStarting' };
+    renderCal();
+    try {
+      const result = await session.calibrate((left) => {
+        cal = { key: 'calRunning', vars: { seconds: Math.ceil(left / 1000) } };
+        renderCal();
+      });
+      cal = result ? { result } : { key: 'calNoDevices' };
+    } catch (e) {
+      console.warn(e);
+      cal = { key: e?.name === 'NotAllowedError' ? 'calErrMic' : 'calErrFailed' };
+    }
+    btn.disabled = false;
+    renderCal();
+  };
+
   // Devices
   const stateKey = {
     new: 'stNew',
@@ -339,6 +392,7 @@ async function host(code, freshCode = false) {
     renderSrcError();
     renderSyncWarning();
     renderLatency();
+    renderCal();
   });
 
   window.audiosync = { session }; // handle for debugging from the console
@@ -452,6 +506,7 @@ function bindListenerUi(session, player) {
   }
   setOffset(player.offsetMs);
   onLang(() => setOffset(player.offsetMs));
+  session.addEventListener('trim', (e) => setOffset(e.detail));
 
   // Name
   const nameLive = $('name-live');
@@ -496,4 +551,5 @@ function route() {
 window.addEventListener('popstate', () => location.reload());
 await initLanguage();
 initSettings();
+showVersion();
 route();

@@ -50,6 +50,17 @@ export default {
   latencyHint: '配信にかける時間です。短いほど反応が速く、長いほど不安定な Wi‑Fi に強くなります。',
   beepBtn: '同期をチェック',
   beepHint: 'すべてのデバイスが同じタイミングで 4 回ビープ音を鳴らします。',
+  calibrateBtn: '自動キャリブレーション',
+  calibrateHint: '各デバイスが順番にチャープ音を鳴らし、このコンピューターのマイクで聞き取って各デバイスの補正を設定します。音楽を一時停止して静かにしてください。',
+  calStarting: 'マイクを開いています…',
+  calRunning: '聞き取り中… 残り約 {seconds} 秒。',
+  calDone: '調整しました: {list}。',
+  calNotHeard: '聞こえませんでした: {names}。音量を上げてもう一度お試しください。',
+  calHostNotHeard: 'このコンピューターの音が聞こえなかったため、デバイス同士で揃えました。',
+  calNoDevices: 'まだ準備できたデバイスがありません。',
+  calNothingHeard: '何も聞こえませんでした。マイクと音量を確認してもう一度お試しください。',
+  calErrMic: 'マイクへのアクセスが拒否されました。',
+  calErrFailed: 'キャリブレーションに失敗しました。',
 
   // Host: devices
   devices: 'デバイス',

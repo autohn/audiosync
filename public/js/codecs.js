@@ -48,6 +48,11 @@ export function decodePcmPacket(pkt) {
   return planarFromPcm16(pkt.payload, pkt.channels);
 }
 
+// WebCodecs (Chrome, measured) stamps encoder and decoder output with a running sample count
+// from the first input, not with each input's own timestamp: after a gap or a lost packet every
+// later label would be wrong. So the encoder is only ever fed contiguous audio, and decoded
+// audio takes its label from the packet it came from.
+
 export class OpusPacketEncoder {
   /**
    * @param {(packet: ArrayBuffer) => void} onPacket
@@ -59,10 +64,13 @@ export class OpusPacketEncoder {
     this.bitrate = bitrate;
     this.streamId = streamId;
     this.failed = false;
+    this.nextFrame = null; // capture frame the encoder expects next
     this.#open();
   }
 
   #open() {
+    this.close();
+    this.nextFrame = null;
     this.encoder = new AudioEncoder({
       output: (chunk) => {
         const payload = new Uint8Array(chunk.byteLength);
@@ -90,10 +98,13 @@ export class OpusPacketEncoder {
   }
 
   encode(block) {
-    if (this.failed || this.encoder.state === 'closed') this.#open();
-    if (this.encoder.encodeQueueSize > 32) return; // encoder is falling behind: drop
+    // A gap (no Opus listener for a while, or a dropped block) needs a fresh encoder.
+    const gap = this.nextFrame !== null && block.frame !== this.nextFrame;
+    if (gap || this.failed || this.encoder.state === 'closed') this.#open();
+    if (this.encoder.encodeQueueSize > 32) return; // falling behind: drop, and reopen on the next block
     const [l, r] = block.channels;
     const n = l.length;
+    this.nextFrame = block.frame + n;
     const data = new Float32Array(n * 2);
     data.set(l, 0);
     data.set(r, n);
@@ -111,7 +122,7 @@ export class OpusPacketEncoder {
 
   close() {
     try {
-      this.encoder.close();
+      this.encoder?.close();
     } catch {
       // already closed
     }
@@ -127,10 +138,15 @@ export class OpusPacketDecoder {
   }
 
   #open() {
+    this.close();
+    // One output per packet, in decode order: each output takes the label of its packet.
+    const frames = [];
+    this.frames = frames;
     this.decoder = new AudioDecoder({
       output: (ad) => {
         try {
-          this.onAudio(toFrame(ad.timestamp), planarFromAudioData(ad));
+          const frame = frames.shift();
+          if (frame !== undefined) this.onAudio(frame, planarFromAudioData(ad));
         } finally {
           ad.close();
         }
@@ -147,14 +163,20 @@ export class OpusPacketDecoder {
   decode(pkt) {
     if (this.failed || this.decoder.state === 'closed') this.#open();
     if (this.decoder.decodeQueueSize > 32) return;
-    this.decoder.decode(
-      new EncodedAudioChunk({ type: 'key', timestamp: toMicros(pkt.frame), duration: toMicros(pkt.frames), data: pkt.payload }),
-    );
+    this.frames.push(pkt.frame);
+    try {
+      this.decoder.decode(
+        new EncodedAudioChunk({ type: 'key', timestamp: toMicros(pkt.frame), duration: toMicros(pkt.frames), data: pkt.payload }),
+      );
+    } catch (e) {
+      this.failed = true; // the label queue no longer matches: start over on the next packet
+      throw e;
+    }
   }
 
   close() {
     try {
-      this.decoder.close();
+      this.decoder?.close();
     } catch {
       // already closed
     }
