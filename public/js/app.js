@@ -118,6 +118,25 @@ async function keepAwake() {
   }
 }
 
+// What the system media controls show while this page plays (iOS lock screen and
+// Control Center, Chrome's media hub): app name, room code and the app icon.
+// iOS ignores SVG artwork, so the icon also ships as a PNG.
+function setNowPlaying(code) {
+  if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: 'AudioSync',
+      artist: code,
+      artwork: [
+        { src: new URL('apple-touch-icon.png', location.href).href, sizes: '180x180', type: 'image/png' },
+        { src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' },
+      ],
+    });
+  } catch {
+    // metadata not supported
+  }
+}
+
 // ---------------------------------------------------------------- home
 
 function home() {
@@ -146,6 +165,7 @@ function home() {
 
 async function host(code, freshCode = false) {
   show('host');
+  setNowPlaying(code);
   const cfg = await loadConfig();
   const session = new HostSession({ room: code, iceServers: cfg.iceServers, name: deviceName() });
   bindServerStatus(session);
@@ -424,6 +444,7 @@ async function listen(code) {
       return fail('unsupportedListen');
     }
     keepAwake();
+    setNowPlaying(code);
     $('listen-start').hidden = true;
     $('listen-live').hidden = false;
     const cfg = await cfgPromise;
