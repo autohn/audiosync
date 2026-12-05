@@ -82,6 +82,12 @@ MEASURE_URL=https://audiosync.audiosync.workers.dev npm run measure   # пров
 
 Клиент выбирает транспорт по `/api/config`: если там есть `signalingUrl` (его отдаёт Worker), он подключается по WebSocket напрямую к Worker, мимо прокси; иначе работает по SSE + POST, как с Node-сервером. Все пути в приложении относительные, поэтому оно работает и в корне, и под префиксом вроде `/as/`. `ICE_SERVERS` задаётся переменной Worker в `wrangler.jsonc` или в панели Cloudflare.
 
+## Frontend Stack
+
+Чистый JavaScript без фреймворка и сборки: браузер загружает `public/js/*.js` как ES-модули. От shadcn/ui взят только формат темы (CSS-переменные `--background`, `--primary`…), поэтому подходят темы tweakcn; сами компоненты свои, в `styles.css`.
+
+Astro не нужен: это одна полностью интерактивная страница. Если интерфейс разрастётся, переходить на Svelte + Vite и shadcn-svelte (настоящие компоненты, те же темы). Цена: сборка, зависимости, Worker отдаёт результат сборки, пути к AudioWorklet настраиваются отдельно. Встраивать в Astro-сайт как `src/pages/as` не стоит: выкладка снова привяжется к сайту.
+
 ## Project Structure
 
 ```
