@@ -2,6 +2,10 @@
   "name": "audiosync",
   "version": "0.3.0",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/autohn/audiosync.git"
+  },
   "description": "Browser-only synchronized playback of captured system audio across devices over WebRTC",
   "type": "module",
   "engines": {

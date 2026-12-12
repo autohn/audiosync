@@ -2,130 +2,72 @@
 
 # AudioSync
 
-Синхронное воспроизведение звука компьютера на нескольких устройствах — прямо в браузере. Ведущий захватывает звук вкладки или всей системы через Screen Capture API (`getDisplayMedia`), звук идёт напрямую между браузерами по WebRTC, и каждый сэмпл звучит на всех телефонах, ноутбуках и колонках в один и тот же момент. Ничего не нужно устанавливать: работает аналогично BeatSync, только источником служит живой звук, а не загруженные файлы.
+AudioSync plays live tab or system audio in sync across phones and computers using WebRTC, Web Audio and a small Node.js or Cloudflare signaling server.
+
+[Try AudioSync](https://auto.hn/as/) · [Документация на русском](README.ru.md)
 
 ## Getting Started
 
-Нужен Node.js 18+. Зависимостей нет.
+Use Node.js 18+ and npm. Local playback and tests need no package installation or build step.
 
-```sh
-npm start        # http://localhost:8080 для ведущего, https://<LAN-IP>:8443 для слушателей
-npm test         # юнит-тесты (часы, плеер, пакеты, сигналинг)
+```bash
+# Clone the repository
+git clone https://github.com/autohn/audiosync.git
+
+# Enter the project
+cd audiosync
+
+# Run the tests
+npm test
+
+# Start the local server
+npm start
 ```
 
-1. На компьютере со звуком откройте `http://localhost:8080` и нажмите «Создать комнату».
-2. Нажмите «Захватить звук», выберите вкладку или экран и включите «Поделиться звуком».
-3. На других устройствах отсканируйте QR-код (или откройте ссылку) и нажмите «Начать слушать».
+1. On the host computer, open [localhost:8080](http://localhost:8080) in desktop Chrome or Edge and select **Create room**.
+2. Select **Test signal** for a quick check, or **Capture audio** and share a browser tab with audio enabled. Tab capture lets the host play along with the listeners. With screen capture, the computer may play ahead of them.
+3. On a phone on the same network, scan the QR code and tap **Start listening**. The server generates a self-signed HTTPS certificate in `.cert/`. Verify the address against the terminal output before accepting a certificate warning.
 
-Ссылка для слушателей ведёт на локальный HTTPS с самоподписанным сертификатом (он создаётся сам в `.cert/`): браузеры дают AudioWorklet и WebCodecs только на защищённых адресах, поэтому на каждом устройстве один раз подтвердите переход. На хостинге с настоящим HTTPS (любой Node-хостинг) задайте `HTTPS_PORT=0`, и ссылка будет вести на домен.
+Use a trusted network. The server listens on all interfaces by default and anyone with the room code can join. For a single-computer trial, set `HOST=127.0.0.1` and `HTTPS_PORT=0` and open a second tab on localhost.
 
-## How Synchronization Works
+## How synchronization works
 
-1. **Захват.** Worklet нарезает захваченный поток на блоки по 10 мс и помечает каждый номером кадра на шкале AudioContext ведущего. `getOutputTimestamp()` связывает эту шкалу с `performance.now()` ведущего.
-2. **Передача.** У каждого слушателя своё WebRTC-соединение с тремя data channel: `audio` (неупорядоченный, повторы только пока пакет ещё успевает), `clock` (без повторов, чтобы пинги не стояли за звуком) и `ctrl` (настройки и статистика). Кодек — Opus через WebCodecs, а там, где его нет, PCM 16 бит.
-3. **Часы.** Слушатель обменивается с ведущим пингами в духе NTP. Доверие получают только обмены с почти минимальным RTT, а по ним строится прямая смещения: так учитывается дрейф кварцев.
-4. **Расписание.** Кадр, захваченный ведущим в момент T, должен прозвучать у слушателя в `T − смещение + общая задержка + подстройка устройства`. Через `getOutputTimestamp()` слушателя этот момент переводится в кадр его AudioContext, с учётом задержки вывода.
-5. **Воспроизведение.** Кольцевой буфер адресуется номером кадра ведущего. Ресэмплер (Catmull–Rom) подруливает скорость в пределах ±0,5 %, чтобы ошибка оставалась у нуля. Ошибка больше 20 мс исправляется прыжком с коротким нарастанием громкости. Потерянные пакеты превращаются в тишину, а не в старый звук.
-6. **Выравнивание кодеков.** Opus задерживает звук на 312 сэмплов (измерено в WebCodecs Chrome), и устройства на Opus компенсируют это, поэтому совпадают с устройствами на PCM.
+When you run `npm start`, Node serves the app and exchanges WebRTC connection details over server-sent events and HTTP POST.
 
-`npm run measure` проверяет всю цепочку в headless Chrome: ведущий проигрывает тестовые щелчки, двое слушателей (Opus и PCM) записывают, когда каждый щелчок отрисован. В тестах на одном компьютере расхождение с расчётным моментом составляет 0,1–0,2 мс, точность часов — около 0,1 мс. Нужен `puppeteer-core` (`npm i --no-save puppeteer-core`).
+1. The host timestamps short audio blocks and sends them to each listener over a WebRTC data channel using Opus or 16-bit PCM.
+2. Listeners estimate clock offset and drift from repeated round trips. Each schedules the same audio against the host clock with a shared playback delay.
+3. An AudioWorklet adjusts playback speed as clocks drift. For speakers with extra output latency, use manual trim or let the host microphone measure calibration tones.
 
-Реальный звук ещё проходит через ЦАП и колонки, которые браузер не видит, например Bluetooth. Для них у каждого устройства есть подстройка ±500 мс, а кнопка «Проверить синхронность» заставляет все устройства одновременно пискнуть 4 раза.
+When you run `npm run dev:worker`, Wrangler starts the Cloudflare version locally. The browser reads `/api/config` and connects over WebSocket to a Durable Object for each room. To publish your own instance, review the Worker name in `wrangler.jsonc`, run `npx wrangler login`, then `npm run deploy`.
 
-«Автокалибровка» выставляет эту подстройку сама. Ведущий включает свой микрофон (без эхоподавления), и по очереди сначала он сам, а потом каждый слушатель издают короткий свип 1→5 кГц, всего 3 круга. Слушатели играют свип без своей подстройки. Каждый свип ищется в записи согласованным фильтром (корреляция через FFT, щелчки тестового сигнала отсеиваются по степени совпадения с формой свипа), и для каждого устройства считается, насколько позже расписания он пришёл. Задержка самого микрофона у всех свипов одинаковая и сокращается, так что подстройкой слушателя становится разница между задержкой ведущего и его задержкой, вместе с путём звука по воздуху до места ведущего. Устройство засчитывается, только если хотя бы два круга совпали в пределах 2 мс. Если ведущего самого не слышно, устройства выравниваются по медиане друг друга. Анализ лежит в `public/js/calibration.js`.
+Neither signaling server carries audio. A TURN server can relay WebRTC traffic when peers cannot connect directly. **Everything in `ICE_SERVERS` is exposed through `/api/config`.** Never put long-lived credentials there or commit them to Git.
 
-## Languages and Themes
+## Project structure
 
-Интерфейс по умолчанию на английском. Язык переключается в шапке или в настройках без перезагрузки, поэтому идущая трансляция не прерывается. Выбор запоминается, а ссылкой можно задать язык явно: `/?room=ABC123&lang=de`. Доступны 15 языков: English, Español, Português (Brasil), Français, Deutsch, Italiano, Polski, Українська, Русский, Türkçe, العربية (справа налево), हिन्दी, 简体中文, 日本語, 한국어. Строки лежат в `public/js/locales/<code>.js`, базой служит `en.js`. Недостающий ключ показывается по-английски, а `npm test` проверяет, что у каждого языка те же ключи и подстановки `{…}`, что в английском.
-
-Оформление построено на темах shadcn/ui в формате tweakcn.com: все цвета, скругления, шрифты и тени берутся из CSS-переменных темы (`--background`, `--primary`, `--radius`…). В настройках (иконка палитры) можно:
-- выбрать вид: как в системе, светлый или тёмный (луна/солнце в шапке переключает быстро);
-- выбрать тему из единого списка: Gruvbox (по умолчанию), Fuchsia, Material, Nord, Dracula, Tokyo Night, Solarized, One, Rosé Pine, Everforest, Kanagawa;
-- загрузить тему сообщества по ссылке tweakcn.com или вставить CSS темы (вкладка Code на tweakcn.com, `:root { … } .dark { … }`) или JSON из реестра shadcn.
-
-Тема применяется до первой отрисовки (`theme.js` в `<head>`) и синхронизируется между вкладками. Встроенные темы используют только локальные шрифты; загруженная по ссылке тема может подгрузить свой шрифт с Google Fonts.
-
-Встроенные темы, кроме нашей Fuchsia, собраны по опубликованным палитрам открытых цветовых схем. Сами значения цветов не охраняются авторским правом, а названия указаны только для того, чтобы схему можно было узнать; приложение не связано с их авторами.
-
-| Тема | Автор | Лицензия |
-| --- | --- | --- |
-| Gruvbox | Pavel Pertsev (morhetz/gruvbox) | MIT |
-| Material | Mattia Astorino (material-theme/vsc-material-theme) | Apache-2.0 |
-| Nord | Arctic Ice Studio, Sven Greb | MIT |
-| Dracula (тёмная) / Alucard (светлая) | Zeno Rocha, Dracula Theme | MIT |
-| Tokyo Night | enkia (tokyo-night-vscode-theme) | MIT |
-| Solarized | Ethan Schoonover | MIT |
-| One Dark / One Light | GitHub, Atom | MIT |
-| Rosé Pine | Rosé Pine | MIT |
-| Everforest | sainnhe | MIT |
-| Kanagawa | rebelot | MIT |
-
-## Browser Support
-
-| Роль | Где работает |
-| --- | --- |
-| Ведущий, звук всей системы | Chrome, Edge, Opera на Windows и ChromeOS (выбрать экран) |
-| Ведущий, звук вкладки | Chrome, Edge, Opera на Windows, macOS, Linux |
-| Слушатель | Любой современный браузер, включая мобильные (Opus при поддержке WebCodecs, иначе PCM) |
-
-Firefox и Safari не умеют захватывать звук через `getDisplayMedia`, но слушать могут. Опция «Play on this computer in sync with everyone» (включена по умолчанию) выключает звук захваченной вкладки на ведущем компьютере и проигрывает поток там же, с той же задержкой, что у слушателей, так что ведущий звучит вместе со всеми. Chrome фиксирует это при старте захвата (`suppressLocalAudioPlayback` нельзя поменять через `applyConstraints`), поэтому переключение во время захвата вкладки снова открывает выбор вкладки. Звук экрана или окна заглушить в источнике нельзя: в этом случае ведущий компьютер играет раньше остальных, и интерфейс об этом предупреждает.
-
-## Cloudflare
-
-Публичная версия работает на Cloudflare Workers: https://auto.hn/as. У приложения свой репозиторий (`autohn/audiosync`); сайт auto.hn на Vercel только проксирует `/as/*` на `https://audiosync.audiosync.workers.dev`. Worker в `worker/index.js` отдаёт `public/` как статику, а сигналинг идёт по WebSocket: на каждую комнату один Durable Object, поэтому все устройства комнаты встречаются в одном месте. Комната хранится в его хранилище и переживает засыпание объекта между сообщениями.
-
-```sh
-npm run dev:worker   # Worker локально, http://127.0.0.1:8787
-npm run deploy       # выложить (нужен один раз npx wrangler login)
-MEASURE_URL=https://audiosync.audiosync.workers.dev npm run measure   # проверка выложенной версии
-```
-
-Клиент выбирает транспорт по `/api/config`: если там есть `signalingUrl` (его отдаёт Worker), он подключается по WebSocket напрямую к Worker, мимо прокси; иначе работает по SSE + POST, как с Node-сервером. Все пути в приложении относительные, поэтому оно работает и в корне, и под префиксом вроде `/as/`. `ICE_SERVERS` задаётся переменной Worker в `wrangler.jsonc` или в панели Cloudflare.
-
-## Frontend Stack
-
-Чистый JavaScript без фреймворка и сборки: браузер загружает `public/js/*.js` как ES-модули. От shadcn/ui взят только формат темы (CSS-переменные `--background`, `--primary`…), поэтому подходят темы tweakcn; сами компоненты свои, в `styles.css`.
-
-Astro не нужен: это одна полностью интерактивная страница. Если интерфейс разрастётся, переходить на Svelte + Vite и shadcn-svelte (настоящие компоненты, те же темы). Цена: сборка, зависимости, Worker отдаёт результат сборки, пути к AudioWorklet настраиваются отдельно. Встраивать в Astro-сайт как `src/pages/as` не стоит: выкладка снова привяжется к сайту.
-
-## Project Structure
-
-```
-worker/index.js        Cloudflare Worker: статика, /api/config, комнаты в Durable Objects (WebSocket)
-wrangler.jsonc         конфиг Worker
-server/
-  server.js            статика, /api/config, HTTP + HTTPS
-  signaling.js         комнаты и пересылка WebRTC-сигналов (SSE + POST)
-  selfsigned.js        генератор самоподписанного X.509 без зависимостей
+```text
 public/
-  index.html, styles.css
-  js/app.js            экраны и привязка интерфейса
-  js/host.js           сессия ведущего: захват → кодек → соединения со слушателями
-  js/listener.js       сессия слушателя: соединение, пинги часов, приём пакетов
-  js/player.js         расписание воспроизведения
-  js/clock.js          LinearFit, ClockSync (NTP), ContextClock
-  js/calibration.js    автокалибровка: свип, запись микрофона, поиск по корреляции
-  js/capture.js        getDisplayMedia и тестовый сигнал
-  js/codecs.js         Opus (WebCodecs) и PCM16
-  js/packet.js         двоичный формат аудиопакета
-  js/qr.js             генератор QR-кодов
-  js/i18n.js           переключение языка, список языков
-  js/locales/          строки интерфейса: en.js — база, остальные 14 языков
-  js/theme.js          применение темы shadcn/tweakcn до первой отрисовки
-  js/theme-presets.js  встроенные темы
-  js/theme-settings.js окно настроек: язык, вид, список тем, импорт темы
-  worklets/            capture-processor.js, player-processor.js
-scripts/measure-sync.mjs
-test/
+  index.html             # Room controls and settings
+  styles.css             # Layout and theme tokens
+  js/
+    app.js               # UI and session lifecycle
+    host.js              # Capture and per-listener connections
+    listener.js          # Clock probes and incoming packets
+    clock.js             # Clock offset and drift estimation
+    player.js            # Playback scheduling
+    calibration.js       # Microphone timing analysis
+    locales/             # Translations for 15 languages
+  worklets/              # Audio capture and playback processors
+server/                  # Node HTTP, HTTPS and signaling
+worker/index.js          # Cloudflare Worker and room state
+wrangler.jsonc           # Worker bindings and static assets
+scripts/measure-sync.mjs # Headless Chrome timing check
+test/                    # Node test suite
 ```
 
-## Configuration
+## Customizing
 
-| Переменная | По умолчанию | Назначение |
-| --- | --- | --- |
-| `PORT` | `8080` | HTTP |
-| `HTTPS_PORT` | `8443` | Локальный HTTPS с самоподписанным сертификатом, `0` — выключить |
-| `HOST` | `0.0.0.0` | Адрес, на котором слушает сервер |
-| `ICE_SERVERS` | Google STUN | JSON-массив `RTCIceServer`, например с TURN для разных сетей |
-
-Звук никогда не проходит через сервер: он только знакомит устройства. Если ведущий и слушатели находятся в разных сетях за строгим NAT, понадобится TURN-сервер в `ICE_SERVERS`.
+- Set `PORT` (8080), `HTTPS_PORT` (8443) and `HOST` (0.0.0.0) in the Node process environment. Set `HTTPS_PORT=0` behind a TLS proxy.
+- Supply `ICE_SERVERS` as a JSON array of RTCIceServer objects in the Node environment or Worker settings. The default uses Google STUN.
+- Edit `public/js/locales/en.js` and the other locales together. Run `npm test` to check keys and placeholders.
+- Change built-in palettes in `public/js/theme-presets.js`. See the [palette credits](README.ru.md#languages-and-themes). Imported themes may load Google Fonts.
+- To measure rendering in two browser tabs, run `npm install --no-save puppeteer-core` and run `npm run measure`. Set `CHROME_PATH` if Chrome is outside the standard locations. This measures browser timing only. Physical speakers add their own delay.

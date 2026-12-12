@@ -1,3 +1,20 @@
+# Local certificates and runtime configuration
 .cert/
+*.pem
+*.key
+*.pfx
+*.p12
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Local tooling
 node_modules/
 .wrangler/
+coverage/
+*.log
+.DS_Store
+Thumbs.db

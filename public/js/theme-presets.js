@@ -1,5 +1,5 @@
 // Built-in shadcn/ui themes (the tweakcn format theme.js reads), built from the published
-// palettes of open-source editor schemes (MIT or Apache-2.0; credits in README.md), plus our
+// palettes of open-source editor schemes (credits in README.ru.md), plus our
 // own Fuchsia. The first one, Gruvbox, is the default.
 (() => {
   // A few palette roles make the whole token set: cards and menus step up from the
