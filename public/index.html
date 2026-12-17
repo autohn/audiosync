@@ -106,6 +106,13 @@
                 <span id="src-label" class="pill" data-i18n="srcIdle"></span>
               </header>
               <div class="meter" aria-hidden="true"><div id="host-meter" class="meter-fill"></div></div>
+              <div class="field">
+                <div class="field-head">
+                  <label for="host-gain" data-i18n="hostGain"></label>
+                  <output id="host-gain-value" class="value" for="host-gain"></output>
+                </div>
+                <input id="host-gain" class="fader" type="range" min="0" max="1000" value="800" />
+              </div>
               <div id="src-idle" class="row">
                 <button id="btn-capture" class="btn btn-primary" data-i18n="captureBtn"></button>
                 <button id="btn-test" class="btn btn-secondary" data-i18n="testBtn"></button>
@@ -115,11 +122,13 @@
               </div>
               <p id="src-error" class="error-text" hidden></p>
               <div class="option">
-                <label class="check">
-                  <input id="chk-sync-here" type="checkbox" />
-                  <span data-i18n="syncHere"></span>
-                </label>
-                <p class="hint" data-i18n="syncHereHint"></p>
+                <div class="has-tip">
+                  <label class="check">
+                    <input id="chk-sync-here" type="checkbox" aria-describedby="tip-sync-here" />
+                    <span data-i18n="syncHere"></span>
+                  </label>
+                  <span id="tip-sync-here" class="tip" role="tooltip" data-i18n="syncHereHint"></span>
+                </div>
                 <p id="sync-here-warning" class="warn-text" hidden></p>
               </div>
               <p id="capture-hint" class="hint" data-i18n="captureHint"></p>
@@ -136,12 +145,14 @@
                 <p class="hint" data-i18n="latencyHint"></p>
               </div>
               <div class="row">
-                <button id="btn-beep" class="btn btn-secondary" data-i18n="beepBtn"></button>
-                <span class="hint" data-i18n="beepHint"></span>
-              </div>
-              <div class="row">
-                <button id="btn-calibrate" class="btn btn-secondary" data-i18n="calibrateBtn"></button>
-                <span class="hint" data-i18n="calibrateHint"></span>
+                <div class="has-tip">
+                  <button id="btn-calibrate" class="btn btn-secondary" aria-describedby="tip-calibrate" data-i18n="calibrateBtn"></button>
+                  <span id="tip-calibrate" class="tip" role="tooltip" data-i18n="calibrateHint"></span>
+                </div>
+                <div class="has-tip">
+                  <button id="btn-beep" class="btn btn-secondary" aria-describedby="tip-beep" data-i18n="beepBtn"></button>
+                  <span id="tip-beep" class="tip" role="tooltip" data-i18n="beepHint"></span>
+                </div>
               </div>
               <p id="calibrate-status" class="hint" role="status" hidden></p>
             </article>

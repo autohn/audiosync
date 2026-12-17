@@ -19,8 +19,8 @@ export function displayCaptureSupported() {
  * and 'ended' when the user stops sharing.
  */
 export class Capture extends EventTarget {
-  /** @param {{ mode: 'display' | 'test', suppressLocalPlayback?: boolean }} opts */
-  async start({ mode, suppressLocalPlayback = false }) {
+  /** @param {{ mode: 'display' | 'test', suppressLocalPlayback?: boolean, gain?: number }} opts */
+  async start({ mode, suppressLocalPlayback = false, gain = 1 }) {
     // Create the context inside the user gesture so autoplay policy never blocks it.
     const ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
     this.ctx = ctx;
@@ -76,7 +76,7 @@ export class Capture extends EventTarget {
         channelCount: 2,
         channelCountMode: 'explicit',
         channelInterpretation: 'speakers',
-        processorOptions: { blockSize: 480, test: mode === 'test' },
+        processorOptions: { blockSize: 480, test: mode === 'test', gain },
       });
       if (this.stream) {
         this.source = ctx.createMediaStreamSource(new MediaStream(this.stream.getAudioTracks()));
@@ -103,6 +103,11 @@ export class Capture extends EventTarget {
       this.stop();
       throw e instanceof CaptureError ? e : new CaptureError('failed', e);
     }
+  }
+
+  /** Volume of the captured audio: 1 leaves it as is, above 1 boosts it through a limiter. */
+  setGain(gain) {
+    this.node?.port.postMessage({ type: 'gain', value: gain });
   }
 
   /** Host performance time associated with capture frame `frame`. */

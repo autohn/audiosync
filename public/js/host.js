@@ -19,6 +19,7 @@ export class HostSession extends EventTarget {
     this.iceServers = iceServers;
     this.peers = new Map();
     this.latencyMs = 300;
+    this.gain = 1;
     this.bitrate = 128000;
     this.streamId = 0;
     this.capture = null;
@@ -110,6 +111,12 @@ export class HostSession extends EventTarget {
     this.broadcastConfig();
   }
 
+  /** Volume of the broadcast, the same for every device. Heard after the shared delay. */
+  setGain(gain) {
+    this.gain = gain;
+    this.capture?.setGain(gain);
+  }
+
   /** @param {'display' | 'test'} mode */
   /**
    * Starts a new capture. The running one is replaced only once the new one works,
@@ -117,7 +124,8 @@ export class HostSession extends EventTarget {
    */
   async startCapture(mode, { suppressLocalPlayback = false } = {}) {
     const capture = new Capture();
-    await capture.start({ mode, suppressLocalPlayback });
+    await capture.start({ mode, suppressLocalPlayback, gain: this.gain });
+    capture.setGain(this.gain); // the slider may have moved meanwhile
     this.stopCapture(false);
     this.capture = capture;
     this.streamId = (Math.random() * 0xffffffff) >>> 0;
