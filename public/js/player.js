@@ -9,6 +9,15 @@ import { ContextClock, LinearFit } from './clock.js';
 import { SAMPLE_RATE } from './packet.js';
 import { scheduleChirp } from './calibration.js';
 
+export const isAndroid = /Android/.test(globalThis.navigator?.userAgent ?? '');
+
+/**
+ * 'playback' asks for large, stable buffers. On Android it selects AAudio's power-saving
+ * mode (the deep buffer), whose reported latency our schedule can't rely on: phones played
+ * about 200 ms early. 'interactive' selects the low-latency path instead.
+ */
+const LATENCY_HINT = isAndroid ? 'interactive' : 'playback';
+
 export class Player extends EventTarget {
   constructor({ latencyMs = 300, offsetMs = 0, volume = 1 } = {}) {
     super();
@@ -40,7 +49,7 @@ export class Player extends EventTarget {
         // not supported
       }
     }
-    const ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'playback' });
+    const ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: LATENCY_HINT });
     this.ctx = ctx;
     const resumed = ctx.resume().catch(() => {});
     await ctx.audioWorklet.addModule(new URL('../worklets/player-processor.js', import.meta.url));
