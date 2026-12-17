@@ -1,6 +1,7 @@
 // Host-side audio source: system / tab audio via the Screen Capture API, or a test signal.
 import { ContextClock } from './clock.js';
 import { SAMPLE_RATE } from './packet.js';
+import { LatestFrame, RemoteReader, TitleWatcher } from './now-playing.js';
 
 export class CaptureError extends Error {
   constructor(code, cause) {
@@ -15,12 +16,38 @@ export function displayCaptureSupported() {
 }
 
 /**
- * Emits 'block' events: { frame, hostTime, channels: [Float32Array, Float32Array] }
- * and 'ended' when the user stops sharing.
+ * The browser insists on video with the sound. It is large enough to read the title off it only
+ * when that is wanted. No ideal frame rate: frames dropped to meet one may include the last
+ * change of a page that then stays still.
+ */
+const pictureSize = (readable) => ({
+  frameRate: { max: 2 },
+  width: { max: readable ? 1920 : 640 },
+  height: { max: readable ? 1200 : 360 },
+});
+
+/**
+ * Emits 'block' events: { frame, hostTime, channels: [Float32Array, Float32Array] },
+ * 'nowplaying' when `nowPlaying` or `titleNotSeen` changes, and 'ended' when
+ * the user stops sharing.
  */
 export class Capture extends EventTarget {
-  /** @param {{ mode: 'display' | 'test', suppressLocalPlayback?: boolean, gain?: number }} opts */
-  async start({ mode, suppressLocalPlayback = false, gain = 1 }) {
+  /** Track playing in the captured tab, while watchTitle(true) and its name can be seen. */
+  get nowPlaying() {
+    return this.titles?.track ?? null;
+  }
+
+  /** Looked for the name long enough to say it isn't there (the search goes on). */
+  get titleNotSeen() {
+    return !this.titleWanted || Boolean(this.titles?.notSeen);
+  }
+
+  /**
+   * @param {{ mode: 'display' | 'test', suppressLocalPlayback?: boolean, gain?: number,
+   *   readTitle?: boolean }} opts
+   */
+  async start({ mode, suppressLocalPlayback = false, gain = 1, readTitle = false }) {
+    this.gain = gain;
     // Create the context inside the user gesture so autoplay policy never blocks it.
     const ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
     this.ctx = ctx;
@@ -32,7 +59,7 @@ export class Capture extends EventTarget {
         let stream;
         try {
           stream = await navigator.mediaDevices.getDisplayMedia({
-            video: { frameRate: { ideal: 1, max: 5 }, width: { ideal: 640 }, height: { ideal: 360 } },
+            video: pictureSize(readTitle),
             audio: {
               echoCancellation: false,
               noiseSuppression: false,
@@ -58,7 +85,8 @@ export class Capture extends EventTarget {
           throw new CaptureError('no-audio');
         }
         this.stream = stream;
-        const surface = stream.getVideoTracks()[0]?.getSettings?.().displaySurface;
+        const video = stream.getVideoTracks()[0];
+        const surface = video?.getSettings?.().displaySurface;
         this.label = surface === 'browser' ? 'tab' : surface === 'window' ? 'window' : 'screen';
         // Chrome fixes this when capture starts (applyConstraints can't change it later),
         // and it only has an effect on a tab: screen and window audio keep playing locally.
@@ -91,6 +119,7 @@ export class Capture extends EventTarget {
       const startedAt = performance.now();
       this.node.port.onmessage = (e) => {
         const { frame, left, right } = e.data;
+        this.#noticeSilence(left);
         // Hold back the first blocks until the audio clock reports real timestamps,
         // so listeners never lock onto a rough estimate and then jump.
         if (!(this.clock.ready && this.clock.approximate === false) && performance.now() - startedAt < 1500) return;
@@ -107,6 +136,7 @@ export class Capture extends EventTarget {
 
   /** Volume of the captured audio: 1 leaves it as is, above 1 boosts it through a limiter. */
   setGain(gain) {
+    this.gain = gain;
     this.node?.port.postMessage({ type: 'gain', value: gain });
   }
 
@@ -116,6 +146,35 @@ export class Capture extends EventTarget {
     return this.clock.ready ? this.clock.perfAt(frame / SAMPLE_RATE) : performance.now();
   }
 
+  /** Starts or stops reading the name of the track off the captured tab (and only a tab). */
+  async watchTitle(on) {
+    const video = this.stream?.getVideoTracks()[0];
+    const wanted = Boolean(on && video && this.label === 'tab' && LatestFrame.supported);
+    this.titleWanted = wanted;
+    if (!wanted) {
+      this.titles?.close();
+      this.titles = null;
+    }
+    // One change at a time: Chrome may lose the last of several made at once.
+    this.resized = (this.resized ?? Promise.resolve())
+      .then(() => video?.applyConstraints(pictureSize(this.titleWanted)))
+      .catch(() => {}); // keeps the size it had
+    await this.resized;
+    if (!this.titleWanted || this.titles || video.readyState !== 'live') return;
+    this.titles = new TitleWatcher({ frames: new LatestFrame(video), reader: new RemoteReader() });
+    this.titles.addEventListener('change', () => this.dispatchEvent(new Event('nowplaying')));
+    this.titles.start();
+  }
+
+  /** Sound after a second without it. Chrome may send no blocks at all for a silent tab. */
+  #noticeSilence(samples) {
+    const quiet = 0.0005 * Math.min(1, this.gain); // the host's volume is already applied
+    if (!samples.some((v) => Math.abs(v) > quiet)) return;
+    const now = performance.now();
+    if (now - this.soundAt > 1000) this.titles?.gap(now);
+    this.soundAt = now;
+  }
+
   #ended() {
     if (!this.ctx) return;
     this.stop();
@@ -123,6 +182,7 @@ export class Capture extends EventTarget {
   }
 
   stop() {
+    this.watchTitle(false);
     this.stream?.getTracks().forEach((t) => t.stop());
     this.clock?.stop();
     this.node?.port.close();

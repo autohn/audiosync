@@ -131,6 +131,17 @@
                 </div>
                 <p id="sync-here-warning" class="warn-text" hidden></p>
               </div>
+              <div class="option">
+                <div class="has-tip">
+                  <label class="check">
+                    <input id="chk-share-track" type="checkbox" aria-describedby="tip-share-track" />
+                    <span data-i18n="shareTrack"></span>
+                  </label>
+                  <span id="tip-share-track" class="tip" role="tooltip" data-i18n="shareTrackHint"></span>
+                </div>
+                <p id="share-track-current" class="option-value" dir="auto" hidden></p>
+                <p id="share-track-status" class="option-value muted" data-i18n="shareTrackDetecting" hidden></p>
+              </div>
               <p id="capture-hint" class="hint" data-i18n="captureHint"></p>
             </article>
 
@@ -195,6 +206,10 @@
               <svg viewBox="0 0 24 24"><path d="M4 9v6M8 6v12M12 3v18M16 6v12M20 9v6" /></svg>
             </div>
             <div id="listen-state" class="pill"></div>
+            <div id="listen-track" class="track" hidden>
+              <strong id="track-title" dir="auto"></strong>
+              <span id="track-artist" class="muted" dir="auto"></span>
+            </div>
             <button id="btn-resume" class="btn btn-primary" data-i18n="resume" hidden></button>
 
             <div class="meter" aria-hidden="true"><div id="listen-meter" class="meter-fill"></div></div>

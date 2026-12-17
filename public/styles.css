@@ -894,6 +894,18 @@ input.fader::-webkit-slider-thumb {
   text-align: start;
 }
 
+.track {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.track strong {
+  font-size: 20px;
+}
+
 .start strong {
   font-size: 20px;
 }
@@ -1343,6 +1355,15 @@ button.orb {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.option-value {
+  padding-inline-start: 26px;
+}
+
+.option-value {
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .warn-text {
