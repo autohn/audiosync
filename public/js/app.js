@@ -5,6 +5,7 @@ import { HostSession } from './host.js';
 import { ListenerSession } from './listener.js';
 import { Player, isAndroid } from './player.js';
 import { displayCaptureSupported } from './capture.js';
+import { FADER_MAX, HOME_POSITION, dbLabel, dbToGain, faderToDb, snapToHome } from './fader.js';
 import { qrSvg } from './qr.js';
 
 const $ = (id) => document.getElementById(id);
@@ -294,6 +295,31 @@ async function host(code, freshCode = false) {
   $('btn-test').onclick = () => startCapture('test');
   $('btn-stop').onclick = () => session.stopCapture();
 
+  // Broadcast volume: −40…+10 dB, with a magnet at 0 dB while dragging. Arrow keys move freely.
+  const gain = $('host-gain');
+  gain.value = store.get('hostGain', HOME_POSITION);
+  gain.style.setProperty('--tick', String(HOME_POSITION / FADER_MAX));
+  const renderGain = () => {
+    const label = dbLabel(faderToDb(Number(gain.value)));
+    const text = label === null ? t('off') : ltr(t('decibels', { value: label }));
+    $('host-gain-value').textContent = text;
+    gain.setAttribute('aria-valuetext', text);
+    gain.style.setProperty('--p', String(gain.value / FADER_MAX));
+  };
+  const applyGain = () => {
+    renderGain();
+    session.setGain(dbToGain(faderToDb(Number(gain.value))));
+  };
+  let dragging = false;
+  gain.onpointerdown = () => (dragging = true);
+  gain.onpointerup = gain.onpointercancel = () => (dragging = false);
+  gain.oninput = () => {
+    if (dragging) gain.value = snapToHome(Number(gain.value));
+    applyGain();
+  };
+  gain.onchange = () => store.set('hostGain', Number(gain.value));
+  applyGain();
+
   let level = 0;
   session.addEventListener('level', (e) => {
     level = Math.max(e.detail, level * 0.85);
@@ -416,6 +442,7 @@ async function host(code, freshCode = false) {
     renderSrcError();
     renderSyncWarning();
     renderLatency();
+    renderGain();
     renderCal();
   });
 

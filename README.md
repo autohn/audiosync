@@ -54,6 +54,7 @@ public/
     listener.js          # Clock probes and incoming packets
     clock.js             # Clock offset and drift estimation
     player.js            # Playback scheduling
+    fader.js             # Host volume scale in dB
     calibration.js       # Microphone timing analysis
     locales/             # Translations for 15 languages
   worklets/              # Audio capture and playback processors
