@@ -3,7 +3,7 @@ import { initSettings } from './theme-settings.js';
 import { newRoomCode, forgetIdentity, configureSignaling } from './signaling.js';
 import { HostSession } from './host.js';
 import { ListenerSession } from './listener.js';
-import { Player } from './player.js';
+import { Player, isAndroid } from './player.js';
 import { displayCaptureSupported } from './capture.js';
 import { qrSvg } from './qr.js';
 
@@ -25,6 +25,10 @@ const store = {
     }
   },
 };
+
+// Android trims saved before the switch to low-latency output (see player.js) no longer
+// fit, so trims measured since then live under their own key.
+const OFFSET_KEY = isAndroid ? 'offsetLowLatency' : 'offset';
 
 const ROOM_RE = /^[A-Z0-9]{4,12}$/;
 // Numbers with units are isolated left-to-right so they read "−1.2 ms" in right-to-left languages too.
@@ -436,7 +440,7 @@ async function listen(code) {
   $('btn-listen').onclick = async () => {
     const name = $('name-input').value.trim().slice(0, 40) || deviceName();
     store.set('name', name);
-    const player = new Player({ offsetMs: store.get('offset', 0), volume: store.get('volume', 1) });
+    const player = new Player({ offsetMs: store.get(OFFSET_KEY, 0), volume: store.get('volume', 1) });
     try {
       await player.init(); // inside the tap: unlocks audio
     } catch (e) {
@@ -516,7 +520,7 @@ function bindListenerUi(session, player) {
     off.value = v;
     player.offsetMs = v;
     $('offset-value').textContent = ms(v, 0, v > 0 ? '+' : '');
-    store.set('offset', v);
+    store.set(OFFSET_KEY, v);
   };
   off.oninput = () => setOffset(Number(off.value));
   for (const b of document.querySelectorAll('[data-nudge]')) {
