@@ -28,6 +28,8 @@ npm start
 2. Select **Test signal** for a quick check, or **Capture audio** and share a browser tab with audio enabled. Tab capture lets the host play along with the listeners. With screen capture, the computer may play ahead of them.
 3. On a phone on the same network, scan the QR code and tap **Start listening**. The server generates a self-signed HTTPS certificate in `.cert/`. Verify the address against the terminal output before accepting a certificate warning.
 
+**Show listeners what's playing** is on by default: share a tab with YouTube, YouTube Music, Spotify or a similar player and listeners see the track name. See [how the title is read](#how-the-title-is-read).
+
 Use a trusted network. The server listens on all interfaces by default and anyone with the room code can join. For a single-computer trial, set `HOST=127.0.0.1` and `HTTPS_PORT=0` and open a second tab on localhost.
 
 ## How synchronization works
@@ -41,6 +43,19 @@ When you run `npm start`, Node serves the app and exchanges WebRTC connection de
 When you run `npm run dev:worker`, Wrangler starts the Cloudflare version locally. The browser reads `/api/config` and connects over WebSocket to a Durable Object for each room. To publish your own instance, review the Worker name in `wrangler.jsonc`, run `npx wrangler login`, then `npm run deploy`.
 
 Neither signaling server carries audio. A TURN server can relay WebRTC traffic when peers cannot connect directly. **Everything in `ICE_SERVERS` is exposed through `/api/config`.** Never put long-lived credentials there or commit them to Git.
+
+## How the title is read
+
+A web page can't read another tab's title or media player, so the host reads the name off the captured picture. This happens in the browser. Only the text is sent to listeners.
+
+1. `title-reader.js` recognizes the words with [Tesseract.js](https://github.com/naptha/tesseract.js). The first use downloads about 7 MB from jsDelivr, up to 16 MB if other languages are tried, and the browser caches it.
+2. `title-layout.js` finds the title by layout, not by site: next to the elapsed time and duration in a bottom player bar, or under the video at the page's left margin.
+3. The title line is read again, enlarged. If the host's browser languages don't fit, other language models are tried.
+4. `now-playing.js` accepts a title after two equal readings. If the title is out of sight and the audio pauses, the name is cleared.
+
+The title must be visible in the tab. Full-screen video, players with another layout and captured screens or windows show no name.
+
+With the option off, nothing is read or downloaded, and the tab is captured at 640×360 instead of 1920×1200.
 
 ## Project structure
 
@@ -56,6 +71,9 @@ public/
     player.js            # Playback scheduling
     fader.js             # Host volume scale in dB
     calibration.js       # Microphone timing analysis
+    now-playing.js       # Follows the title as tracks change
+    title-layout.js      # Finds the title among the words on the page
+    title-reader.js      # Text recognition (Tesseract)
     locales/             # Translations for 15 languages
   worklets/              # Audio capture and playback processors
 server/                  # Node HTTP, HTTPS and signaling

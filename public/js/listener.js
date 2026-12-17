@@ -74,6 +74,7 @@ export class ListenerSession extends EventTarget {
   #hostGone() {
     this.hostId = null;
     this.hostLeft = false;
+    this.config = null;
     this.#closePc();
     this.player.reset();
     this.#setState('waiting-host');

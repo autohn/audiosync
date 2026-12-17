@@ -894,6 +894,18 @@ input.fader::-webkit-slider-thumb {
   text-align: start;
 }
 
+.track {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.track strong {
+  font-size: 20px;
+}
+
 .start strong {
   font-size: 20px;
 }
@@ -1285,7 +1297,8 @@ button.orb {
 
 @media (prefers-reduced-motion: reduce) {
   *,
-  *::before {
+  *::before,
+  *::after {
     animation: none !important;
     transition: none !important;
   }
@@ -1343,6 +1356,35 @@ button.orb {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.option-value {
+  padding-inline-start: 26px;
+}
+
+.option-value {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* The shown value is being refreshed. */
+.option-value.loading::after {
+  content: '';
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-inline-start: 8px;
+  vertical-align: -1px;
+  border: 2px solid color-mix(in srgb, var(--muted-foreground) 35%, transparent);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
 }
 
 .warn-text {

@@ -21,6 +21,7 @@ export class HostSession extends EventTarget {
     this.latencyMs = 300;
     this.gain = 1;
     this.bitrate = 128000;
+    this.shareTrack = true;
     this.streamId = 0;
     this.capture = null;
     this.opus = null;
@@ -98,6 +99,7 @@ export class HostSession extends EventTarget {
       streamId: this.streamId,
       streaming: !!this.capture,
       source: this.capture?.label ?? null,
+      nowPlaying: this.shareTrack ? (this.capture?.nowPlaying ?? null) : null,
     };
   }
 
@@ -117,6 +119,13 @@ export class HostSession extends EventTarget {
     this.capture?.setGain(gain);
   }
 
+  /** Whether listeners are told what is playing. */
+  setShareTrack(on) {
+    this.shareTrack = on;
+    this.capture?.watchTitle(on);
+    this.broadcastConfig();
+  }
+
   /** @param {'display' | 'test'} mode */
   /**
    * Starts a new capture. The running one is replaced only once the new one works,
@@ -124,13 +133,19 @@ export class HostSession extends EventTarget {
    */
   async startCapture(mode, { suppressLocalPlayback = false } = {}) {
     const capture = new Capture();
-    await capture.start({ mode, suppressLocalPlayback, gain: this.gain });
+    await capture.start({ mode, suppressLocalPlayback, gain: this.gain, readTitle: this.shareTrack });
     capture.setGain(this.gain); // the slider may have moved meanwhile
     this.stopCapture(false);
     this.capture = capture;
     this.streamId = (Math.random() * 0xffffffff) >>> 0;
     capture.addEventListener('block', (e) => this.#onBlock(e.detail));
     capture.addEventListener('ended', () => this.stopCapture());
+    capture.addEventListener('nowplaying', () => {
+      if (this.capture !== capture) return;
+      this.broadcastConfig();
+      this.dispatchEvent(new Event('nowplaying'));
+    });
+    capture.watchTitle(this.shareTrack);
     this.monitor?.reset();
     this.broadcastConfig();
     this.dispatchEvent(new Event('capture'));

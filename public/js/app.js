@@ -6,6 +6,7 @@ import { ListenerSession } from './listener.js';
 import { Player, isAndroid } from './player.js';
 import { displayCaptureSupported } from './capture.js';
 import { FADER_MAX, HOME_POSITION, dbLabel, dbToGain, faderToDb, snapToHome } from './fader.js';
+import { trackInfo } from './now-playing.js';
 import { qrSvg } from './qr.js';
 
 const $ = (id) => document.getElementById(id);
@@ -124,14 +125,15 @@ async function keepAwake() {
 }
 
 // What the system media controls show while this page plays (iOS lock screen and
-// Control Center, Chrome's media hub): app name, room code and the app icon.
+// Control Center, Chrome's media hub): the track if the host shares it, otherwise the app
+// name and room code, with the app icon.
 // iOS ignores SVG artwork, so the icon also ships as a PNG.
-function setNowPlaying(code) {
+function setNowPlaying(code, track = null) {
   if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
-      title: 'AudioSync',
-      artist: code,
+      title: track?.title ?? 'AudioSync',
+      artist: track ? track.artist : code,
       artwork: [
         { src: new URL('apple-touch-icon.png', location.href).href, sizes: '180x180', type: 'image/png' },
         { src: new URL('icon-512.png', location.href).href, sizes: '512x512', type: 'image/png' },
@@ -290,6 +292,32 @@ async function host(code, freshCode = false) {
     }
     applyMonitor();
   };
+
+  // "Show listeners what's playing": the name is read off the captured tab.
+  const shareTrack = $('chk-share-track');
+  shareTrack.checked = store.get('shareTrack', true);
+  session.setShareTrack(shareTrack.checked);
+  const renderTrack = () => {
+    const c = session.capture;
+    const track = c?.titleChanging === 'yes' ? null : c?.nowPlaying;
+    const current = $('share-track-current');
+    current.hidden = !track;
+    current.textContent = track ? [track.title, track.artist].filter(Boolean).join(' · ') : '';
+    current.classList.toggle('loading', c?.titleChanging === 'maybe');
+    const status = $('share-track-status');
+    status.hidden = !shareTrack.checked || c?.label !== 'tab' || !!track;
+    status.dataset.i18n = c?.titleNotSeen ? 'shareTrackNotSeen' : 'shareTrackDetecting';
+    status.textContent = t(status.dataset.i18n);
+    status.classList.toggle('loading', !c?.titleNotSeen);
+  };
+  session.addEventListener('capture', renderTrack);
+  session.addEventListener('nowplaying', renderTrack);
+  shareTrack.onchange = () => {
+    store.set('shareTrack', shareTrack.checked);
+    session.setShareTrack(shareTrack.checked);
+    renderTrack();
+  };
+  renderTrack();
 
   $('btn-capture').onclick = () => startCapture('display');
   $('btn-test').onclick = () => startCapture('test');
@@ -486,7 +514,7 @@ async function listen(code) {
       player.close();
       fail(e.detail.code === 'room-full' ? 'fatalRoomFull' : 'fatalIdTaken');
     });
-    bindListenerUi(session, player);
+    bindListenerUi(session, player, code);
     window.audiosync = { session, player }; // handle for debugging from the console
     await session.start();
     window.addEventListener('pagehide', () => {
@@ -496,7 +524,7 @@ async function listen(code) {
   };
 }
 
-function bindListenerUi(session, player) {
+function bindListenerUi(session, player, code) {
   const stateText = {
     connecting: 'lsConnecting',
     'waiting-host': 'lsWaitingHost',
@@ -512,6 +540,19 @@ function bindListenerUi(session, player) {
   session.addEventListener('state', renderState);
   renderState();
   onLang(renderState);
+
+  let shownTrack = null;
+  const renderTrack = () => {
+    const track = trackInfo(session.config?.nowPlaying);
+    if (track?.title === shownTrack?.title && track?.artist === shownTrack?.artist) return;
+    shownTrack = track;
+    $('listen-track').hidden = !track;
+    $('track-title').textContent = track?.title ?? '';
+    $('track-artist').textContent = track?.artist ?? '';
+    setNowPlaying(code, track);
+  };
+  session.addEventListener('config', renderTrack);
+  session.addEventListener('state', renderTrack); // the host leaving clears the config
 
   const renderAudioState = () => {
     $('btn-resume').hidden = player.state === 'running';
