@@ -17,10 +17,15 @@ const key = (track) => track.title.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
  * Follows the title shown in the captured tab. A title counts once it is read twice in a row,
  * and stays while it is out of sight (scrolled away, full screen) until the audio pauses:
  * then the next track may be on, and no name is better than a wrong one.
- * Emits 'change' when `track` or `notSeen` changes.
+ * Emits 'change' when `track`, `changing` or `notSeen` changes.
  */
 export class TitleWatcher extends EventTarget {
   track = null;
+  /**
+   * Whether `track` is out of date: 'maybe' while its spot looks different and is being read,
+   * 'yes' once another title was read there and waits for the second reading, otherwise 'no'.
+   */
+  changing = 'no';
   #misses = 0;
   #box = null; // where the title is, and what that spot looked like
   #look = null;
@@ -45,6 +50,7 @@ export class TitleWatcher extends EventTarget {
         console.warn('reading the title failed', e); // most likely offline
         this.#wait = SLOWEST;
         this.#setMisses(MISSES);
+        this.#setChanging('no');
       });
       if (!this.closed) this.timer = setTimeout(loop, this.#wait);
     };
@@ -62,6 +68,7 @@ export class TitleWatcher extends EventTarget {
     if (this.frames.source !== this.#source) {
       this.#source = this.frames.source;
       this.#box = this.#pending = null;
+      this.changing = 'no';
       this.#set(null);
       this.#setMisses(0);
     }
@@ -72,10 +79,16 @@ export class TitleWatcher extends EventTarget {
         this.#seenAt = now;
         return;
       }
+      if (this.track && this.#box && !this.#pending) this.#setChanging('maybe');
       const found = await this.reader.read(frame);
       if (this.closed) return;
+      if (!found && this.#pending && !this.#misses) {
+        this.#setMisses(1); // one failed reading doesn't undo the title waiting for confirmation
+        return;
+      }
       if (!found) {
         this.#box = this.#pending = null;
+        this.#setChanging('no'); // out of sight
         if (this.#gapAt > this.#seenAt) this.#set(null);
         this.#wait = Math.min(SLOWEST, this.#wait * 1.5); // reading takes a second of CPU
         this.#setMisses(this.#misses + 1);
@@ -89,11 +102,14 @@ export class TitleWatcher extends EventTarget {
       const k = key(found);
       if (this.track && k === key(this.track)) {
         this.#pending = null;
+        this.#setChanging('no');
       } else if (k === this.#pending) {
         this.#pending = null;
+        this.changing = 'no';
         this.#set({ title: found.title, artist: found.artist });
       } else {
         this.#pending = k;
+        this.#setChanging(this.track ? 'yes' : 'no');
       }
     } finally {
       frame.close?.();
@@ -103,6 +119,12 @@ export class TitleWatcher extends EventTarget {
   /** The title isn't in sight, as opposed to not read yet. */
   get notSeen() {
     return this.#misses >= MISSES;
+  }
+
+  #setChanging(changing) {
+    if (changing === this.changing) return;
+    this.changing = changing;
+    this.dispatchEvent(new Event('change'));
   }
 
   #setMisses(n) {

@@ -28,13 +28,18 @@ const pictureSize = (readable) => ({
 
 /**
  * Emits 'block' events: { frame, hostTime, channels: [Float32Array, Float32Array] },
- * 'nowplaying' when `nowPlaying` or `titleNotSeen` changes, and 'ended' when
+ * 'nowplaying' when `nowPlaying`, `titleChanging` or `titleNotSeen` changes, and 'ended' when
  * the user stops sharing.
  */
 export class Capture extends EventTarget {
   /** Track playing in the captured tab, while watchTitle(true) and its name can be seen. */
   get nowPlaying() {
     return this.titles?.track ?? null;
+  }
+
+  /** Whether `nowPlaying` is out of date: 'no', 'maybe' or 'yes' (the new name is being read). */
+  get titleChanging() {
+    return this.titles?.changing ?? 'no';
   }
 
   /** Looked for the name long enough to say it isn't there (the search goes on). */

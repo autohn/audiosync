@@ -299,13 +299,16 @@ async function host(code, freshCode = false) {
   session.setShareTrack(shareTrack.checked);
   const renderTrack = () => {
     const c = session.capture;
-    const track = c?.nowPlaying;
-    $('share-track-current').hidden = !track;
-    $('share-track-current').textContent = track ? [track.title, track.artist].filter(Boolean).join(' · ') : '';
+    const track = c?.titleChanging === 'yes' ? null : c?.nowPlaying;
+    const current = $('share-track-current');
+    current.hidden = !track;
+    current.textContent = track ? [track.title, track.artist].filter(Boolean).join(' · ') : '';
+    current.classList.toggle('loading', c?.titleChanging === 'maybe');
     const status = $('share-track-status');
     status.hidden = !shareTrack.checked || c?.label !== 'tab' || !!track;
     status.dataset.i18n = c?.titleNotSeen ? 'shareTrackNotSeen' : 'shareTrackDetecting';
     status.textContent = t(status.dataset.i18n);
+    status.classList.toggle('loading', !c?.titleNotSeen);
   };
   session.addEventListener('capture', renderTrack);
   session.addEventListener('nowplaying', renderTrack);

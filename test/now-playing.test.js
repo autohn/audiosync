@@ -84,3 +84,25 @@ test('says the title is not seen only after several readings without one', async
   assert.equal(watcher.notSeen, false);
   assert.deepEqual(seen, [true, false, true, false]);
 });
+
+test('tells when the title is being read again', async () => {
+  const { page, watcher } = setup();
+  const log = [];
+  watcher.addEventListener('change', () => log.push([watcher.track?.title, watcher.changing]));
+  const show = async (title, ...times) => {
+    page.title = title;
+    for (const now of times) await watcher.tick(now);
+  };
+  await show('One', 1, 2);
+  await show('Two', 3, 4);
+  assert.deepEqual(log.splice(0), [['One', 'no'], ['One', 'maybe'], ['One', 'yes'], ['Two', 'no']]);
+  await show(null, 5, 6); // scrolled away: the name stays, nothing to wait for
+  assert.deepEqual(log.splice(0), [['Two', 'maybe'], ['Two', 'no']]);
+  await show('Three', 7);
+  await show('Two', 8); // a misreading
+  assert.deepEqual(log.splice(0), [['Two', 'yes'], ['Two', 'no']]);
+  await show('Four', 9);
+  await show(null, 10); // one failed reading
+  await show('Four', 11);
+  assert.deepEqual(log.splice(0), [['Two', 'maybe'], ['Two', 'yes'], ['Four', 'no']]);
+});
