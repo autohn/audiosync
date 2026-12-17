@@ -2,7 +2,7 @@
 
 # AudioSync
 
-AudioSync plays live tab or system audio in sync across phones and computers using WebRTC, Web Audio and a small Node.js or Cloudflare signaling server.
+AudioSync plays live tab or system audio, your own files or a microphone in sync across phones and computers using WebRTC, Web Audio and a small Node.js or Cloudflare signaling server.
 
 [Try AudioSync](https://auto.hn/as/) · [Документация на русском](README.ru.md)
 
@@ -27,6 +27,8 @@ npm start
 1. On the host computer, open [localhost:8080](http://localhost:8080) in desktop Chrome or Edge and select **Create room**.
 2. Select **Test signal** for a quick check, or **Capture audio** and share a browser tab with audio enabled. Tab capture lets the host play along with the listeners. With screen capture, the computer may play ahead of them.
 3. On a phone on the same network, scan the QR code and tap **Start listening**. The server generates a self-signed HTTPS certificate in `.cert/`. Verify the address against the terminal output before accepting a certificate warning.
+
+A phone can host too: select **Create room** on the phone and use the **File** or **Microphone** tab under **Audio source**. Only capturing a tab or the screen needs a desktop browser. Files stay on the host and reach listeners as live audio, so keep the host's page open while they play. A quiet microphone is raised automatically, by up to 30 dB.
 
 **Show listeners what's playing** is on by default: share a tab with YouTube, YouTube Music, Spotify or a similar player and listeners see the track name. See [how the title is read](#how-the-title-is-read).
 
@@ -67,6 +69,7 @@ public/
     app.js               # UI and session lifecycle
     host.js              # Capture and per-listener connections
     listener.js          # Clock probes and incoming packets
+    file-player.js       # The host's own files, one after another
     clock.js             # Clock offset and drift estimation
     player.js            # Playback scheduling
     fader.js             # Host volume scale in dB

@@ -1,7 +1,9 @@
-// Host-side audio source: system / tab audio via the Screen Capture API, or a test signal.
+// Host-side audio source: system / tab audio via the Screen Capture API, a media element
+// playing the host's files, the microphone, or a test signal.
 import { ContextClock } from './clock.js';
 import { SAMPLE_RATE } from './packet.js';
 import { LatestFrame, RemoteReader, TitleWatcher } from './now-playing.js';
+import { claimMicrophone } from './audio-session.js';
 
 export class CaptureError extends Error {
   constructor(code, cause) {
@@ -11,8 +13,19 @@ export class CaptureError extends Error {
   }
 }
 
-export function displayCaptureSupported() {
-  return !!navigator.mediaDevices?.getDisplayMedia && typeof AudioWorkletNode !== 'undefined';
+/**
+ * Whether this browser can capture the sound of a tab or the screen: desktop Chromium only.
+ * Safari and Firefox have getDisplayMedia too, but it gives them a picture without sound; only
+ * Chromium knows the constraint below.
+ */
+export function audioCaptureSupported() {
+  const media = navigator.mediaDevices;
+  return (
+    !!media?.getDisplayMedia &&
+    !!media.getSupportedConstraints().suppressLocalAudioPlayback &&
+    !/Android/.test(navigator.userAgent) &&
+    typeof AudioWorkletNode !== 'undefined'
+  );
 }
 
 /**
@@ -30,11 +43,16 @@ const pictureSize = (readable) => ({
  * Emits 'block' events: { frame, hostTime, channels: [Float32Array, Float32Array] },
  * 'nowplaying' when `nowPlaying`, `titleChanging` or `titleNotSeen` changes, and 'ended' when
  * the user stops sharing.
+ * `flowing` resolves with the first block (sound fed in earlier is lost) or on stop().
  */
 export class Capture extends EventTarget {
-  /** Track playing in the captured tab, while watchTitle(true) and its name can be seen. */
+  #flowed;
+  flowing = new Promise((resolve) => (this.#flowed = resolve));
+  #track = null;
+
+  /** Track set by setTrack(), or seen in the captured tab while watchTitle(true). */
   get nowPlaying() {
-    return this.titles?.track ?? null;
+    return this.#track ?? this.titles?.track ?? null;
   }
 
   /** Whether `nowPlaying` is out of date: 'no', 'maybe' or 'yes' (the new name is being read). */
@@ -48,10 +66,10 @@ export class Capture extends EventTarget {
   }
 
   /**
-   * @param {{ mode: 'display' | 'test', suppressLocalPlayback?: boolean, gain?: number,
-   *   readTitle?: boolean }} opts
+   * @param {{ mode: 'display' | 'file' | 'mic' | 'test', element?: HTMLMediaElement,
+   *   suppressLocalPlayback?: boolean, gain?: number, readTitle?: boolean, echoCancellation?: boolean }} opts
    */
-  async start({ mode, suppressLocalPlayback = false, gain = 1, readTitle = false }) {
+  async start({ mode, element, suppressLocalPlayback = false, gain = 1, readTitle = false, echoCancellation = false }) {
     this.gain = gain;
     // Create the context inside the user gesture so autoplay policy never blocks it.
     const ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
@@ -96,9 +114,21 @@ export class Capture extends EventTarget {
         // Chrome fixes this when capture starts (applyConstraints can't change it later),
         // and it only has an effect on a tab: screen and window audio keep playing locally.
         this.suppressed = this.label === 'tab' && audio.getSettings().suppressLocalAudioPlayback === true;
-        for (const t of stream.getTracks()) t.addEventListener('ended', () => this.#ended(), { once: true });
+        this.#watchEnd();
+      } else if (mode === 'mic') {
+        this.label = 'mic';
+        this.releaseMic = claimMicrophone();
+        try {
+          // Raw sound: the voice processing of calls ruins music. The worklet sets the level.
+          this.stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } },
+          });
+        } catch (e) {
+          throw new CaptureError(e?.name === 'NotAllowedError' ? 'denied' : 'failed', e);
+        }
+        this.#watchEnd();
       } else {
-        this.label = 'test';
+        this.label = mode;
       }
 
       await workletReady;
@@ -109,10 +139,13 @@ export class Capture extends EventTarget {
         channelCount: 2,
         channelCountMode: 'explicit',
         channelInterpretation: 'speakers',
-        processorOptions: { blockSize: 480, test: mode === 'test', gain },
+        processorOptions: { blockSize: 480, test: mode === 'test', autoLevel: mode === 'mic', gain },
       });
       if (this.stream) {
         this.source = ctx.createMediaStreamSource(new MediaStream(this.stream.getAudioTracks()));
+        this.source.connect(this.node);
+      } else if (element) {
+        this.source = ctx.createMediaElementSource(element);
         this.source.connect(this.node);
       }
       // The worklet must be pulled by the graph to run; route it into silence.
@@ -128,6 +161,7 @@ export class Capture extends EventTarget {
         // Hold back the first blocks until the audio clock reports real timestamps,
         // so listeners never lock onto a rough estimate and then jump.
         if (!(this.clock.ready && this.clock.approximate === false) && performance.now() - startedAt < 1500) return;
+        this.#flowed();
         this.dispatchEvent(
           new CustomEvent('block', { detail: { frame, hostTime: this.hostTimeOf(frame), channels: [left, right] } }),
         );
@@ -145,10 +179,21 @@ export class Capture extends EventTarget {
     this.node?.port.postMessage({ type: 'gain', value: gain });
   }
 
+  resume() {
+    if (this.ctx?.state !== 'running') this.ctx?.resume().catch(() => {});
+  }
+
   /** Host performance time associated with capture frame `frame`. */
   hostTimeOf(frame) {
     if (!this.clock.ready) this.clock.sample();
     return this.clock.ready ? this.clock.perfAt(frame / SAMPLE_RATE) : performance.now();
+  }
+
+  /** For sources whose track is known, the host's files. */
+  setTrack(track) {
+    if (track?.title === this.#track?.title) return;
+    this.#track = track;
+    this.dispatchEvent(new Event('nowplaying'));
   }
 
   /** Starts or stops reading the name of the track off the captured tab (and only a tab). */
@@ -180,6 +225,10 @@ export class Capture extends EventTarget {
     this.soundAt = now;
   }
 
+  #watchEnd() {
+    for (const t of this.stream.getTracks()) t.addEventListener('ended', () => this.#ended(), { once: true });
+  }
+
   #ended() {
     if (!this.ctx) return;
     this.stop();
@@ -187,11 +236,13 @@ export class Capture extends EventTarget {
   }
 
   stop() {
+    this.#flowed();
     this.watchTitle(false);
     this.stream?.getTracks().forEach((t) => t.stop());
     this.clock?.stop();
     this.node?.port.close();
     this.ctx?.close().catch(() => {});
     this.stream = this.node = this.source = this.clock = this.ctx = null;
+    this.releaseMic?.();
   }
 }

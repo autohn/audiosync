@@ -8,6 +8,7 @@
 import { ContextClock, LinearFit } from './clock.js';
 import { SAMPLE_RATE } from './packet.js';
 import { scheduleChirp } from './calibration.js';
+import { claimPlayback } from './audio-session.js';
 
 export const isAndroid = /Android/.test(globalThis.navigator?.userAgent ?? '');
 
@@ -42,13 +43,7 @@ export class Player extends EventTarget {
   /** Call from a user gesture (tap/click): browsers only start audio after one. */
   async init() {
     if (this.ctx) return this.ctx.resume();
-    if (navigator.audioSession) {
-      try {
-        navigator.audioSession.type = 'playback'; // iOS: play even with the silent switch on
-      } catch {
-        // not supported
-      }
-    }
+    claimPlayback();
     const ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: LATENCY_HINT });
     this.ctx = ctx;
     const resumed = ctx.resume().catch(() => {});

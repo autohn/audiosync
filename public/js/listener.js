@@ -222,12 +222,12 @@ export class ListenerSession extends EventTarget {
     }
     this.lastAudioAt = performance.now();
     if (this.state === 'connected') this.#setState('playing');
+    // Before the time point: the first one places the playback position right away.
+    this.player.codecDelayFrames = pkt.codec === CODEC.OPUS ? OPUS_DELAY_FRAMES : 0;
     this.player.addTimePoint(pkt.frame, pkt.hostTime);
     if (pkt.codec === CODEC.PCM16) {
-      this.player.codecDelayFrames = 0;
       this.player.write(pkt.frame, decodePcmPacket(pkt));
     } else if (pkt.codec === CODEC.OPUS && this.opusSupported) {
-      this.player.codecDelayFrames = OPUS_DELAY_FRAMES;
       this.decoder ??= new OpusPacketDecoder((frame, channels) => this.player.write(frame, channels));
       this.decoder.decode(pkt);
     }

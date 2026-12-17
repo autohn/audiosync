@@ -88,17 +88,55 @@ export class Volume {
   }
 }
 
+const db = (v) => 20 * Math.log10(Math.max(v, 1e-6));
+
+/**
+ * Raises a quiet microphone to a normal level. Phones deliver raw sound very quietly: speech
+ * near an iPhone may sit 30 dB below music. Follows the loud moments and moves slowly, so
+ * pauses aren't pumped up. Only picks the gain: Volume applies it and limits the peaks.
+ */
+export class AutoLevel {
+  static TARGET = -20; // dBFS, RMS of what is being said or played
+  static MAX = 30; // dB
+  static SOUND = -55; // dBFS: louder than this is sound; below, only if it stands out
+
+  constructor() {
+    this.gainDb = 0;
+    this.floor = null; // background noise
+    this.level = null; // the loud moments
+  }
+
+  /** Takes the next block of `seconds`, returns the gain for it. */
+  update(left, right, seconds) {
+    let sum = 0;
+    for (let i = 0; i < left.length; i++) sum += left[i] * left[i] + right[i] * right[i];
+    const now = db(Math.sqrt(sum / (2 * left.length)));
+    // Digital silence (a microphone still starting up) says nothing about the room.
+    if (now > -100) {
+      this.floor = Math.min(now, (this.floor ?? now) + seconds);
+      if (now > AutoLevel.SOUND || (now > this.floor + 10 && now > -75)) {
+        this.level = Math.max(now, (this.level ?? now) - 1.5 * seconds);
+        const want = Math.max(0, Math.min(AutoLevel.MAX, AutoLevel.TARGET - this.level));
+        this.gainDb += Math.max(-60 * seconds, Math.min(15 * seconds, want - this.gainDb));
+      }
+    }
+    return 10 ** (this.gainDb / 20);
+  }
+}
+
 class CaptureProcessor extends Processor {
   constructor(options) {
     super();
     const o = options?.processorOptions ?? {};
     this.blockSize = o.blockSize ?? 480;
     this.test = !!o.test;
-    this.volume = new Volume(o.gain);
+    this.gain = o.gain ?? 1;
+    this.volume = new Volume(this.gain);
+    this.level = o.autoLevel ? new AutoLevel() : null;
     this.#newBlock();
     this.port.onmessage = (e) => {
       if (e.data?.type === 'test') this.test = !!e.data.value;
-      else if (e.data?.type === 'gain') this.volume.target = e.data.value;
+      else if (e.data?.type === 'gain') this.gain = this.volume.target = e.data.value;
     };
   }
 
@@ -127,6 +165,7 @@ class CaptureProcessor extends Processor {
       this.left[this.fill] = l;
       this.right[this.fill] = r;
       if (++this.fill === this.blockSize) {
+        if (this.level) this.volume.target = this.gain * this.level.update(this.left, this.right, this.blockSize / sampleRate);
         for (const b of this.volume.push({ frame: this.blockFrame, left: this.left, right: this.right })) {
           this.port.postMessage(b, [b.left.buffer, b.right.buffer]);
         }

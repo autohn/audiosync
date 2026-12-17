@@ -126,14 +126,21 @@ export class HostSession extends EventTarget {
     this.broadcastConfig();
   }
 
-  /** @param {'display' | 'test'} mode */
   /**
    * Starts a new capture. The running one is replaced only once the new one works,
    * so cancelling the picker leaves the current broadcast untouched.
+   * @param {'display' | 'file' | 'mic' | 'test'} mode
    */
-  async startCapture(mode, { suppressLocalPlayback = false } = {}) {
+  async startCapture(mode, { suppressLocalPlayback = false, element, echoCancellation } = {}) {
     const capture = new Capture();
-    await capture.start({ mode, suppressLocalPlayback, gain: this.gain, readTitle: this.shareTrack });
+    await capture.start({
+      mode,
+      element,
+      suppressLocalPlayback,
+      echoCancellation,
+      gain: this.gain,
+      readTitle: this.shareTrack,
+    });
     capture.setGain(this.gain); // the slider may have moved meanwhile
     this.stopCapture(false);
     this.capture = capture;
@@ -201,6 +208,12 @@ export class HostSession extends EventTarget {
       this.monitor.addTimePoint(block.frame, block.hostTime);
       this.monitor.write(block.frame, block.channels);
     }
+  }
+
+  /** Phones suspend audio for calls and the like: call when the page is back or on a tap. */
+  resume() {
+    this.capture?.resume();
+    this.monitor?.resume()?.catch(() => {});
   }
 
   /** Play the stream on the host too, in sync with everyone else. Call from a user gesture. */

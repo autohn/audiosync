@@ -608,6 +608,156 @@ input.fader::-webkit-slider-thumb {
   background: linear-gradient(270deg, var(--primary), color-mix(in oklab, var(--primary), var(--foreground) 35%));
 }
 
+/* ---------- the host's files */
+
+.file-player {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-seek {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.file-seek input {
+  flex: 1;
+  min-width: 0;
+}
+
+.file-time {
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.file-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.file-buttons .icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+
+.file-buttons .icon-btn-main {
+  width: 54px;
+  height: 54px;
+  border-color: transparent;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.file-buttons .icon-btn-main svg {
+  width: 24px;
+  height: 24px;
+}
+
+.icon-btn-main .icon-pause,
+.icon-btn-main.playing .icon-play {
+  display: none;
+}
+
+.icon-btn-main.playing .icon-pause {
+  display: block;
+}
+
+.file-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 264px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+
+.file-list li {
+  display: flex;
+  align-items: center;
+}
+
+.file-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.file-list button {
+  appearance: none;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.file-list button:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.file-list button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.file-list .file-pick {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  text-align: start;
+}
+
+.file-pick span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-pick .error-text {
+  font-size: 12.5px;
+}
+
+.file-list li[aria-current] {
+  background: var(--primary-soft);
+  font-weight: 600;
+}
+
+.file-list .file-remove {
+  width: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--muted-foreground);
+}
+
+.file-remove svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
 /* ---------- home */
 
 .hero {
@@ -1306,7 +1456,7 @@ button.orb {
 
 @media (max-width: 860px) {
   .host-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .devices-card {
     position: static;

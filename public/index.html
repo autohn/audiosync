@@ -113,15 +113,67 @@
                 </div>
                 <input id="host-gain" class="fader" type="range" min="0" max="1000" value="800" />
               </div>
-              <div id="src-idle" class="row">
-                <button id="btn-capture" class="btn btn-primary" data-i18n="captureBtn"></button>
-                <button id="btn-test" class="btn btn-secondary" data-i18n="testBtn"></button>
+              <fieldset class="segmented">
+                <label id="src-tab-capture"><input type="radio" name="src-tab" value="capture" /><span data-i18n="srcCapture"></span></label>
+                <label><input type="radio" name="src-tab" value="file" /><span data-i18n="srcFile"></span></label>
+                <label><input type="radio" name="src-tab" value="mic" /><span data-i18n="srcMic"></span></label>
+              </fieldset>
+              <div id="src-pane-capture" class="stack-sm">
+                <div id="src-idle" class="row">
+                  <button id="btn-capture" class="btn btn-primary" data-i18n="captureBtn"></button>
+                  <button id="btn-test" class="btn btn-secondary" data-i18n="testBtn"></button>
+                </div>
+                <div id="src-active" class="row" hidden>
+                  <button id="btn-stop" class="btn btn-danger" data-i18n="stopBtn"></button>
+                </div>
+                <p class="hint" data-i18n="captureHint"></p>
               </div>
-              <div id="src-active" class="row" hidden>
-                <button id="btn-stop" class="btn btn-danger" data-i18n="stopBtn"></button>
+              <div id="src-pane-file" class="stack-sm" hidden>
+                <div id="file-player" class="file-player" hidden>
+                  <strong id="file-name" class="file-name" dir="auto"></strong>
+                  <div class="file-seek" dir="ltr">
+                    <output id="file-time" class="file-time">0:00</output>
+                    <input id="file-position" type="range" min="0" max="1" step="0.1" value="0" data-i18n-title="filePosition" />
+                    <output id="file-duration" class="file-time">0:00</output>
+                  </div>
+                  <div class="file-buttons" dir="ltr">
+                    <button id="btn-file-prev" class="icon-btn" type="button" data-i18n-title="filePrevious">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6v12l-9-6zM6 6v12" /></svg>
+                    </button>
+                    <button id="btn-file-play" class="icon-btn icon-btn-main" type="button">
+                      <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z" /></svg>
+                      <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12M15.5 6v12" /></svg>
+                    </button>
+                    <button id="btn-file-next" class="icon-btn" type="button" data-i18n-title="fileNext">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6v12l9-6zM18 6v12" /></svg>
+                    </button>
+                  </div>
+                </div>
+                <ol id="file-list" class="file-list" hidden></ol>
+                <div class="row">
+                  <button id="btn-files" class="btn btn-primary" type="button" data-i18n="filePick"></button>
+                  <input id="file-input" type="file" accept="audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav" multiple hidden />
+                </div>
+                <p class="hint" data-i18n="fileHint"></p>
+              </div>
+              <div id="src-pane-mic" class="stack-sm" hidden>
+                <div class="row">
+                  <button id="btn-mic" class="btn btn-primary" data-i18n="micBtn"></button>
+                  <button id="btn-mic-stop" class="btn btn-danger" data-i18n="stopBtn" hidden></button>
+                </div>
+                <div class="option">
+                  <div class="has-tip">
+                    <label class="check">
+                      <input id="chk-mic-echo" type="checkbox" aria-describedby="tip-mic-echo" />
+                      <span data-i18n="micEcho"></span>
+                    </label>
+                    <span id="tip-mic-echo" class="tip" role="tooltip" data-i18n="micEchoHint"></span>
+                  </div>
+                </div>
+                <p class="hint" data-i18n="micHint"></p>
               </div>
               <p id="src-error" class="error-text" hidden></p>
-              <div class="option">
+              <div id="option-sync-here" class="option">
                 <div class="has-tip">
                   <label class="check">
                     <input id="chk-sync-here" type="checkbox" aria-describedby="tip-sync-here" />
@@ -131,7 +183,7 @@
                 </div>
                 <p id="sync-here-warning" class="warn-text" hidden></p>
               </div>
-              <div class="option">
+              <div id="option-share-track" class="option">
                 <div class="has-tip">
                   <label class="check">
                     <input id="chk-share-track" type="checkbox" aria-describedby="tip-share-track" />
@@ -142,7 +194,6 @@
                 <p id="share-track-current" class="option-value" dir="auto" hidden></p>
                 <p id="share-track-status" class="option-value muted" data-i18n="shareTrackDetecting" hidden></p>
               </div>
-              <p id="capture-hint" class="hint" data-i18n="captureHint"></p>
             </article>
 
             <article class="card">
