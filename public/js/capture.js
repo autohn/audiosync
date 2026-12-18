@@ -67,14 +67,15 @@ export class Capture extends EventTarget {
 
   /**
    * @param {{ mode: 'display' | 'file' | 'mic' | 'test', element?: HTMLMediaElement,
-   *   suppressLocalPlayback?: boolean, gain?: number, readTitle?: boolean, echoCancellation?: boolean }} opts
+   *   suppressLocalPlayback?: boolean, gain?: number, readTitle?: boolean }} opts
    */
-  async start({ mode, element, suppressLocalPlayback = false, gain = 1, readTitle = false, echoCancellation = false }) {
+  async start({ mode, element, suppressLocalPlayback = false, gain = 1, readTitle = false }) {
     this.gain = gain;
     // Create the context inside the user gesture so autoplay policy never blocks it.
     const ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
     this.ctx = ctx;
     const workletReady = ctx.audioWorklet.addModule(new URL('../worklets/capture-processor.js', import.meta.url));
+    const echoReady = mode === 'mic' && ctx.audioWorklet.addModule(new URL('../worklets/echo-canceller.js', import.meta.url));
     ctx.resume().catch(() => {});
 
     try {
@@ -121,7 +122,7 @@ export class Capture extends EventTarget {
         try {
           // Raw sound: the voice processing of calls ruins music. The worklet sets the level.
           this.stream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } },
+            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } },
           });
         } catch (e) {
           throw new CaptureError(e?.name === 'NotAllowedError' ? 'denied' : 'failed', e);
@@ -132,6 +133,7 @@ export class Capture extends EventTarget {
       }
 
       await workletReady;
+      await echoReady;
       this.node = new AudioWorkletNode(ctx, 'capture-processor', {
         numberOfInputs: 1,
         numberOfOutputs: 1,
@@ -177,6 +179,14 @@ export class Capture extends EventTarget {
   setGain(gain) {
     this.gain = gain;
     this.node?.port.postMessage({ type: 'gain', value: gain });
+  }
+
+  /**
+   * Removes from the microphone what listeners play `delayMs` after it is captured; null
+   * turns it off. `relearn`: their set has changed. See worklets/echo-canceller.js.
+   */
+  removeListeners(delayMs, relearn = false) {
+    if (this.label === 'mic') this.node?.port.postMessage({ type: 'echo', delayMs, relearn });
   }
 
   resume() {

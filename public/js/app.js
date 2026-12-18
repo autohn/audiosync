@@ -239,7 +239,8 @@ async function host(code, freshCode = false) {
   session.addEventListener('capture', renderSource);
 
   const micEcho = $('chk-mic-echo');
-  micEcho.checked = store.get('micEcho', false);
+  micEcho.checked = store.get('removeListeners', true);
+  session.setEchoRemoval(micEcho.checked);
 
   let srcError = null;
   const renderSrcError = () => {
@@ -250,11 +251,7 @@ async function host(code, freshCode = false) {
     srcError = null;
     renderSrcError();
     try {
-      const started = session.startCapture(mode, {
-        suppressLocalPlayback: syncHere.checked,
-        echoCancellation: micEcho.checked,
-        element,
-      });
+      const started = session.startCapture(mode, { suppressLocalPlayback: syncHere.checked, element });
       // Nothing to wait for here, so local playback starts inside the tap: iOS requires it.
       if ((mode === 'file' || mode === 'test') && syncHere.checked) session.setMonitor(true).catch((e) => console.warn(e));
       await started;
@@ -341,17 +338,14 @@ async function host(code, freshCode = false) {
   $('btn-test').onclick = () => startCapture('test');
   const startMic = async () => {
     keepAwake();
-    $('btn-mic').disabled = micEcho.disabled = true;
+    $('btn-mic').disabled = true;
     await startCapture('mic');
-    $('btn-mic').disabled = micEcho.disabled = false;
+    $('btn-mic').disabled = false;
   };
   $('btn-mic').onclick = startMic;
   micEcho.onchange = () => {
-    store.set('micEcho', micEcho.checked);
-    if (session.capture?.label !== 'mic') return;
-    // Fixed when the microphone opens. Closed first: iOS shares one between two captures.
-    session.stopCapture();
-    startMic();
+    store.set('removeListeners', micEcho.checked);
+    session.setEchoRemoval(micEcho.checked);
   };
   $('btn-stop').onclick = $('btn-mic-stop').onclick = () => session.stopCapture();
 
@@ -811,6 +805,35 @@ function bindListenerUi(session, player, code) {
 
 // ---------------------------------------------------------------- routing
 
+/**
+ * Touch screens have no hover, and iOS keeps a tapped control "hovered" until something else
+ * is tapped: a tap shows the control's hint for a moment instead.
+ */
+function bindTouchTips() {
+  let open = null;
+  let timer;
+  const close = () => {
+    open?.classList.remove('tip-open');
+    open = null;
+    clearTimeout(timer);
+  };
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType === 'mouse') return;
+      const box = e.target.closest?.('.has-tip');
+      const again = box === open;
+      close();
+      if (!box || again) return;
+      open = box;
+      box.classList.add('tip-open');
+      timer = setTimeout(close, 4000);
+    },
+    { passive: true },
+  );
+  document.addEventListener('scroll', close, { passive: true, capture: true });
+}
+
 function route() {
   const q = new URLSearchParams(location.search);
   const room = (q.get('room') ?? '').toUpperCase();
@@ -824,4 +847,5 @@ window.addEventListener('popstate', () => location.reload());
 await initLanguage();
 initSettings();
 showVersion();
+bindTouchTips();
 route();

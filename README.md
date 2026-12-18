@@ -28,7 +28,7 @@ npm start
 2. Select **Test signal** for a quick check, or **Capture audio** and share a browser tab with audio enabled. Tab capture lets the host play along with the listeners. With screen capture, the computer may play ahead of them.
 3. On a phone on the same network, scan the QR code and tap **Start listening**. The server generates a self-signed HTTPS certificate in `.cert/`. Verify the address against the terminal output before accepting a certificate warning.
 
-A phone can host too: select **Create room** on the phone and use the **File** or **Microphone** tab under **Audio source**. Only capturing a tab or the screen needs a desktop browser. Files stay on the host and reach listeners as live audio, so keep the host's page open while they play. A quiet microphone is raised automatically, by up to 30 dB.
+A phone can host too: select **Create room** on the phone and use the **File** or **Microphone** tab under **Audio source**. Only capturing a tab or the screen needs a desktop browser. Files stay on the host and reach listeners as live audio, so keep the host's page open while they play. A quiet microphone is raised automatically, by up to 30 dB. If listeners' speakers are in the same room, **Remove the listeners' speakers** (on by default) subtracts what they play from the microphone, so it doesn't come back around and howl. It needs a few seconds of sound to adjust; turn it off for music played into the microphone.
 
 **Show listeners what's playing** is on by default: share a tab with YouTube, YouTube Music, Spotify or a similar player and listeners see the track name. See [how the title is read](#how-the-title-is-read).
 
@@ -78,7 +78,7 @@ public/
     title-layout.js      # Finds the title among the words on the page
     title-reader.js      # Text recognition (Tesseract)
     locales/             # Translations for 15 languages
-  worklets/              # Audio capture and playback processors
+  worklets/              # Audio capture, echo removal and playback processors
 server/                  # Node HTTP, HTTPS and signaling
 worker/index.js          # Cloudflare Worker and room state
 wrangler.jsonc           # Worker bindings and static assets

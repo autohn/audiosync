@@ -551,7 +551,8 @@ input.fader::-webkit-slider-thumb {
   margin-top: 0;
 }
 
-/* ---------- tooltips: shown while the control is hovered or focused from the keyboard */
+/* ---------- tooltips: shown while the control is hovered or focused from the keyboard;
+   on touch screens for a moment after a tap (bindTouchTips in app.js) */
 
 .has-tip {
   position: relative;
@@ -581,11 +582,19 @@ input.fader::-webkit-slider-thumb {
     visibility 0.12s;
 }
 
-.has-tip:hover > .tip,
-.has-tip:has(:focus-visible) > .tip {
+.has-tip:has(:focus-visible) > .tip,
+.has-tip.tip-open > .tip {
   visibility: visible;
   opacity: 1;
   transition-delay: 0.15s;
+}
+
+@media (hover: hover) {
+  .has-tip:hover > .tip {
+    visibility: visible;
+    opacity: 1;
+    transition-delay: 0.15s;
+  }
 }
 
 .meter {
