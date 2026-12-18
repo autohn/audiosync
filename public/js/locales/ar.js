@@ -101,6 +101,9 @@ export default {
   error: 'الانحراف',
   underruns: 'انقطاعات',
   trim: 'التعديل',
+  makeHost: 'اجعله المضيف',
+  makingHost: 'جارٍ التسليم…',
+  makeHostHint: 'سلّم الغرفة إلى {name}: يصبح هو المضيف ويصبح هذا الجهاز مستمعًا.',
 
   // Listener
   listenTitle: 'الغرفة',

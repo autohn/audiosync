@@ -99,6 +99,9 @@ export default {
   error: 'Abweichung',
   underruns: 'Aussetzer',
   trim: 'Korrektur',
+  makeHost: 'Zum Host machen',
+  makingHost: 'Wird übergeben…',
+  makeHostHint: 'Den Raum an {name} übergeben: Dieses Gerät wird Host, und dieses hier hört nur noch zu.',
 
   // Listener
   listenTitle: 'Raum',

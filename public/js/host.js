@@ -59,9 +59,17 @@ export class HostSession extends EventTarget {
       }
       peer?.onSignal(data);
     });
+    s.addEventListener('host-changed', (e) => {
+      if (e.detail.hostId !== s.id) this.dispatchEvent(new CustomEvent('handover', { detail: e.detail }));
+    });
     s.addEventListener('fatal', (e) => this.dispatchEvent(new CustomEvent('fatal', { detail: e.detail })));
     s.addEventListener('connection', (e) => this.dispatchEvent(new CustomEvent('connection', { detail: e.detail })));
     s.connect();
+  }
+
+  /** Make listener `id` the host. Once the server agrees, 'handover' fires and this device is a listener. */
+  handover(id) {
+    this.signaling.handover(id);
   }
 
   #ensurePeer(info) {

@@ -101,6 +101,9 @@ export default {
   error: 'erreur',
   underruns: 'coupures',
   trim: 'réglage',
+  makeHost: 'Rendre hôte',
+  makingHost: 'Transfert…',
+  makeHostHint: 'Confier le salon à {name} : il devient l’hôte et cet appareil passe à l’écoute.',
 
   // Listener
   listenTitle: 'Salon',

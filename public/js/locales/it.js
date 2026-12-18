@@ -101,6 +101,9 @@ export default {
   error: 'errore',
   underruns: 'interruzioni',
   trim: 'regolazione',
+  makeHost: 'Rendi host',
+  makingHost: 'Passaggio…',
+  makeHostHint: 'Affida la stanza a {name}: diventerà l’host e questo dispositivo passerà all’ascolto.',
 
   // Listener
   listenTitle: 'Stanza',

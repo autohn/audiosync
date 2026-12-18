@@ -56,7 +56,7 @@ export default {
 /**
  * One room. Peers live in storage, so the room survives the object hibernating between
  * messages; each socket carries { id, conn } so a reconnect can replace the old socket.
- * Messages match server/signaling.js: welcome, peer-joined, peer-left, signal, error.
+ * Messages match server/signaling.js: welcome, peer-joined, peer-left, host-changed, signal, error.
  */
 export class Room extends DurableObject {
   constructor(ctx, env) {
@@ -129,6 +129,7 @@ export class Room extends DurableObject {
     }
     room.peers[id] = { id, secret, role, name: name || existing?.name || '', conn, leftAt: null };
     if (role === 'host') room.hostId = id;
+    else if (room.hostId === id) room.hostId = null;
     await this.#save(room);
     server.serializeAttachment({ id, conn });
 
@@ -158,6 +159,7 @@ export class Room extends DurableObject {
     if (typeof msg?.to !== 'string') return;
     const room = await this.#load();
     if (room.peers[from.id]?.conn !== from.conn) return; // a newer socket took over this peer
+    if (msg.type === 'handover') return this.#handover(room, from.id, msg.to);
     const to = this.#socketOf(room, msg.to);
     if (!to || room.peers[msg.to].leftAt) return; // peer offline: the sender retries on its own
     try {
@@ -165,6 +167,18 @@ export class Room extends DurableObject {
     } catch {
       // closing
     }
+  }
+
+  // The host hands the room to one of its listeners. Both devices then reconnect in their new
+  // roles under the same peer ids; everyone is told, so listeners wait for the new host.
+  async #handover(room, fromId, toId) {
+    const to = room.peers[toId];
+    if (room.hostId !== fromId || !to || to.role !== 'listener' || to.leftAt) return;
+    room.peers[fromId].role = 'listener';
+    to.role = 'host';
+    room.hostId = toId;
+    await this.#save(room);
+    this.#broadcast({ type: 'host-changed', hostId: toId, from: fromId });
   }
 
   async webSocketClose(ws) {
