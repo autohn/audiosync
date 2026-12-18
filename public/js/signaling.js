@@ -43,8 +43,22 @@ export function forgetIdentity(room, role) {
 }
 
 /**
+ * After a handover the device comes back in its new role under the same peer id: the server
+ * already counts that id as the new host (or as a listener).
+ */
+export function moveIdentity(room, from, to) {
+  try {
+    const saved = sessionStorage.getItem(`audiosync:id:${from}:${room}`);
+    if (saved) sessionStorage.setItem(`audiosync:id:${to}:${room}`, saved);
+    sessionStorage.removeItem(`audiosync:id:${from}:${room}`);
+  } catch {
+    // ignore
+  }
+}
+
+/**
  * Events: 'welcome' {self, hostId, peers}, 'peer-joined' {peer}, 'peer-left' {id, role},
- * 'signal' {from, data}, 'fatal' {code}, 'connection' (online: boolean).
+ * 'host-changed' {hostId, from}, 'signal' {from, data}, 'fatal' {code}, 'connection' (online: boolean).
  */
 export class Signaling extends EventTarget {
   constructor({ room, role, name }) {
@@ -131,6 +145,19 @@ export class Signaling extends EventTarget {
       }).catch(() => {}),
     );
     return this.queue;
+  }
+
+  /** Host only: make listener `to` the host. Everyone, this device too, then gets 'host-changed'. */
+  handover(to) {
+    if (signalingUrl) {
+      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ type: 'handover', to }));
+      return;
+    }
+    fetch(`api/rooms/${encodeURIComponent(this.room)}/handover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: this.id, secret: this.secret, to }),
+    }).catch(() => {});
   }
 
   close() {

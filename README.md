@@ -30,6 +30,8 @@ npm start
 
 A phone can host too: select **Create room** on the phone and use the **File** or **Microphone** tab under **Audio source**. Only capturing a tab or the screen needs a desktop browser. Files stay on the host and reach listeners as live audio, so keep the host's page open while they play. A quiet microphone is raised automatically, by up to 30 dB. If listeners' speakers are in the same room, **Remove the listeners' speakers** (on by default) subtracts what they play from the microphone, so it doesn't come back around and howl. It needs a few seconds of sound to adjust; turn it off for music played into the microphone.
 
+To pass the room on, select **Make host** next to a device in the host's **Devices** list. That device becomes the host, keeps the same room code and link, and picks its own audio source. The old host becomes a listener and taps **Start listening** to hear the new host.
+
 **Show listeners what's playing** is on by default: share a tab with YouTube, YouTube Music, Spotify or a similar player and listeners see the track name. See [how the title is read](#how-the-title-is-read).
 
 Use a trusted network. The server listens on all interfaces by default and anyone with the room code can join. For a single-computer trial, set `HOST=127.0.0.1` and `HTTPS_PORT=0` and open a second tab on localhost.

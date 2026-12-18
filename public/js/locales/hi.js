@@ -101,6 +101,9 @@ export default {
   error: 'विचलन',
   underruns: 'रुकावटें',
   trim: 'एडजस्ट',
+  makeHost: 'होस्ट बनाएँ',
+  makingHost: 'सौंपा जा रहा है…',
+  makeHostHint: 'रूम {name} को सौंपें: वह होस्ट बनेगा और यह डिवाइस श्रोता।',
 
   // Listener
   listenTitle: 'रूम',

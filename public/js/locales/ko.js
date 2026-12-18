@@ -101,6 +101,9 @@ export default {
   error: '오차',
   underruns: '끊김',
   trim: '보정',
+  makeHost: '호스트로 지정',
+  makingHost: '넘기는 중…',
+  makeHostHint: '{name}에게 방을 넘겨요. 그 기기가 호스트가 되고 이 기기는 청취자가 돼요.',
 
   // Listener
   listenTitle: '방',

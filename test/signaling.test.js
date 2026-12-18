@@ -121,6 +121,64 @@ test('a second host is refused, the same host can reconnect', async () => {
   }
 });
 
+test('the host hands the room to a listener, both come back in their new roles', async () => {
+  const srv = await startServer();
+  const handover = (body) =>
+    fetch(`${srv.base}/api/rooms/ROOM44/handover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const open = [];
+  const join = (opts) => {
+    const c = connect(srv.base, 'ROOM44', opts);
+    open.push(c);
+    return c;
+  };
+  try {
+    const host = join({ id: 'host-eeeeeeee', role: 'host' });
+    await host.next('welcome');
+    const heir = join({ id: 'lis-ffffffff' });
+    await heir.next('welcome');
+    const other = join({ id: 'lis-gggggggg' });
+    await other.next('welcome');
+
+    const notHost = await handover({ id: heir.id, secret: heir.secret, to: other.id });
+    assert.equal(notHost.status, 403);
+    const forged = await handover({ id: host.id, secret: 'wrong-secret', to: heir.id });
+    assert.equal(forged.status, 403);
+    const nobody = await handover({ id: host.id, secret: host.secret, to: 'lis-nobodyyy' });
+    assert.equal(nobody.status, 404);
+
+    const ok = await handover({ id: host.id, secret: host.secret, to: heir.id });
+    assert.equal(ok.status, 200);
+    for (const c of [host, heir, other]) {
+      const changed = await c.next('host-changed');
+      assert.deepEqual(changed, { type: 'host-changed', hostId: heir.id, from: host.id });
+    }
+
+    // The heir comes back as the host under its id; the old host can't take the room back.
+    const newHost = join({ id: heir.id, role: 'host' });
+    const w = await newHost.next('welcome');
+    assert.equal(w.hostId, heir.id);
+    assert.equal(w.peers.find((p) => p.id === host.id).role, 'listener');
+    const joined = await other.next('peer-joined');
+    assert.deepEqual(joined.peer, { id: heir.id, role: 'host', name: heir.id });
+
+    const oldHost = join({ id: host.id, role: 'listener' });
+    const back = await oldHost.next('welcome');
+    assert.equal(back.hostId, heir.id);
+    const seen = await newHost.next('peer-joined');
+    assert.equal(seen.peer.role, 'listener');
+
+    const usurper = join({ id: 'host-hhhhhhhh', role: 'host' });
+    assert.equal((await usurper.next('error')).code, 'host-exists');
+  } finally {
+    for (const c of open) c.close();
+    await srv.close();
+  }
+});
+
 test('rejects malformed room codes', async () => {
   const srv = await startServer();
   try {

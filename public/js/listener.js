@@ -6,7 +6,8 @@ import { decodePcmPacket, OpusPacketDecoder, OPUS_DELAY_FRAMES, opusDecodeSuppor
 
 /**
  * Events: 'state' (detail: 'connecting' | 'waiting-host' | 'connecting-host' | 'connected' | 'playing'),
- * 'config', 'stats', 'trim' (detail: this device's new trim in ms, from calibration), 'fatal'.
+ * 'config', 'stats', 'trim' (detail: this device's new trim in ms, from calibration), 'fatal',
+ * 'promoted' (the host handed the room to this device).
  */
 export class ListenerSession extends EventTarget {
   constructor({ room, iceServers, name, player }) {
@@ -44,6 +45,11 @@ export class ListenerSession extends EventTarget {
       // Audio flows peer to peer: keep playing while the connection lasts.
       if (this.#connected()) this.hostLeft = true;
       else this.#hostGone();
+    });
+    s.addEventListener('host-changed', (e) => {
+      if (e.detail.hostId === s.id) return this.dispatchEvent(new Event('promoted'));
+      // The old host stops streaming now; the new one arrives as 'peer-joined' once it reconnects.
+      this.#hostGone();
     });
     s.addEventListener('signal', (e) => {
       if (e.detail.from === this.hostId) this.#onSignal(e.detail.data);

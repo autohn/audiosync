@@ -99,6 +99,9 @@ export default {
   error: 'похибка',
   underruns: 'пропуски',
   trim: 'корекція',
+  makeHost: 'Зробити організатором',
+  makingHost: 'Передаємо…',
+  makeHostHint: 'Передати керування кімнатою пристрою {name}: він стане організатором, а цей пристрій — слухачем.',
 
   // Listener
   listenTitle: 'Кімната',

@@ -101,6 +101,9 @@ export default {
   error: 'error',
   underruns: 'dropouts',
   trim: 'trim',
+  makeHost: 'Make host',
+  makingHost: 'Handing over…',
+  makeHostHint: 'Hand the room to {name}: it becomes the host and this device a listener.',
 
   // Listener
   listenTitle: 'Room',

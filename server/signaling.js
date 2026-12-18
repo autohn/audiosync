@@ -28,7 +28,7 @@ export class SignalingHub {
 
   /** Returns true when the request was an /api/rooms request and has been answered. */
   handle(req, res, url) {
-    const m = url.pathname.match(/^\/api\/rooms\/([^/]+)\/(events|signal)$/);
+    const m = url.pathname.match(/^\/api\/rooms\/([^/]+)\/(events|signal|handover)$/);
     if (!m) return false;
     const room = decodeURIComponent(m[1]).toUpperCase();
     if (!ROOM_RE.test(room)) {
@@ -37,6 +37,7 @@ export class SignalingHub {
     }
     if (m[2] === 'events' && req.method === 'GET') this.#events(req, res, url, room);
     else if (m[2] === 'signal' && req.method === 'POST') this.#signal(req, res, room);
+    else if (m[2] === 'handover' && req.method === 'POST') this.#handover(req, res, room);
     else json(res, 405, { error: 'method' });
     return true;
   }
@@ -84,11 +85,13 @@ export class SignalingHub {
       if (peer.res && peer.res !== res) peer.res.end();
       peer.res = res;
       peer.name = name || peer.name;
+      peer.role = role; // after a handover a device comes back in its new role
     } else {
       peer = { id, secret, role, name, res, leaveTimer: null };
       room.peers.set(id, peer);
     }
     if (role === 'host') room.hostId = id;
+    else if (room.hostId === id) room.hostId = null;
 
     send(res, {
       type: 'welcome',
@@ -120,6 +123,25 @@ export class SignalingHub {
       const to = room.peers.get(body.to);
       if (!to?.res) return json(res, 404, { error: 'peer-offline' });
       send(to.res, { type: 'signal', from: from.id, data: body.data });
+      json(res, 200, { ok: true });
+    });
+  }
+
+  // The host hands the room to one of its listeners. Both devices then reconnect in their new
+  // roles under the same peer ids; everyone is told, so listeners wait for the new host.
+  #handover(req, res, roomId) {
+    readJson(req, (err, body) => {
+      if (err) return json(res, 400, { error: err });
+      const room = this.rooms.get(roomId);
+      const from = room?.peers.get(body.id);
+      if (!from || from.secret !== body.secret) return json(res, 403, { error: 'unknown-peer' });
+      if (room.hostId !== from.id) return json(res, 403, { error: 'not-host' });
+      const to = room.peers.get(body.to);
+      if (!to?.res || to.role !== 'listener') return json(res, 404, { error: 'peer-offline' });
+      from.role = 'listener';
+      to.role = 'host';
+      room.hostId = to.id;
+      this.#broadcast(room, { type: 'host-changed', hostId: to.id, from: from.id });
       json(res, 200, { ok: true });
     });
   }

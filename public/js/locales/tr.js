@@ -101,6 +101,9 @@ export default {
   error: 'sapma',
   underruns: 'kesinti',
   trim: 'ince ayar',
+  makeHost: 'Yayıncı yap',
+  makingHost: 'Devrediliyor…',
+  makeHostHint: 'Odayı {name} cihazına devret: o yayıncı olur, bu cihaz dinleyici olur.',
 
   // Listener
   listenTitle: 'Oda',

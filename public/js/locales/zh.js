@@ -101,6 +101,9 @@ export default {
   error: '误差',
   underruns: '断音',
   trim: '微调',
+  makeHost: '设为房主',
+  makingHost: '正在移交…',
+  makeHostHint: '把房间交给 {name}：它成为房主，本设备改为收听。',
 
   // Listener
   listenTitle: '房间',

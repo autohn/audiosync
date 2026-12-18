@@ -101,6 +101,9 @@ export default {
   error: '誤差',
   underruns: '音切れ',
   trim: '補正',
+  makeHost: 'ホストにする',
+  makingHost: '引き継ぎ中…',
+  makeHostHint: 'ルームを {name} に引き継ぎます。そのデバイスがホストになり、このデバイスはリスナーになります。',
 
   // Listener
   listenTitle: 'ルーム',

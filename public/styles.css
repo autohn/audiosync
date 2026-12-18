@@ -985,6 +985,11 @@ input.fader::-webkit-slider-thumb {
   font-variant-numeric: tabular-nums;
 }
 
+.device-handover {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .badge {
   font-family: var(--font-mono);
   font-size: 11px;

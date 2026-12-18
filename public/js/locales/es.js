@@ -101,6 +101,9 @@ export default {
   error: 'error',
   underruns: 'cortes',
   trim: 'ajuste',
+  makeHost: 'Hacer anfitrión',
+  makingHost: 'Cediendo…',
+  makeHostHint: 'Ceder la sala a {name}: será el anfitrión y este dispositivo pasará a escuchar.',
 
   // Listener
   listenTitle: 'Sala',

@@ -1,6 +1,6 @@
 import { t, initLanguage, onLanguageChange } from './i18n.js';
 import { initSettings } from './theme-settings.js';
-import { newRoomCode, forgetIdentity, configureSignaling } from './signaling.js';
+import { newRoomCode, forgetIdentity, moveIdentity, configureSignaling } from './signaling.js';
 import { HostSession } from './host.js';
 import { ListenerSession } from './listener.js';
 import { Player, isAndroid } from './player.js';
@@ -469,40 +469,85 @@ async function host(code, freshCode = false) {
     failed: 'stFailed',
     closed: 'stClosed',
   };
+  // "Make host": the room passes to that device, and this one becomes a listener.
+  let handingTo = null;
+  let handTimer;
+  const handover = (id) => {
+    handingTo = id;
+    session.handover(id);
+    renderDevices();
+    // No answer (the device just left): let it be tried again.
+    clearTimeout(handTimer);
+    handTimer = setTimeout(() => {
+      handingTo = null;
+      renderDevices();
+    }, 6000);
+  };
+  session.addEventListener('handover', () => {
+    session.close();
+    files.close();
+    moveIdentity(code, 'host', 'listener');
+    location.replace(`./?room=${code}`);
+  });
+
+  // Rows are kept and updated in place: the list redraws with every stats message, and a
+  // button replaced between press and release would never get its click.
+  const rows = new Map();
+  const deviceRow = (p) => {
+    const li = document.createElement('li');
+    li.className = 'device';
+    li.innerHTML = `
+      <span class="dot"></span>
+      <div class="device-main">
+        <div class="device-name"></div>
+        <div class="device-metrics"></div>
+      </div>
+      <span class="badge"></span>
+      <button class="btn btn-secondary btn-sm device-handover" type="button"></button>`;
+    li.querySelector('.device-handover').onclick = () => handover(p.id);
+    return li;
+  };
   const renderDevices = () => {
     const peers = [...session.peers.values()];
     $('device-count').textContent = String(peers.length);
     $('no-devices').hidden = peers.length > 0;
-    $('device-list').replaceChildren(
-      ...peers.map((p) => {
-        const s = p.stats;
-        const playing = p.state === 'ready' && s?.playing;
-        const li = document.createElement('li');
-        li.className = 'device';
-        const dot = playing ? 'ok' : p.state === 'ready' || p.state === 'connected' ? 'idle' : p.state === 'failed' ? 'bad' : 'warn';
-        const metrics = [];
-        if (s?.synced) metrics.push(`${t('clock')} ${ms(s.clockErrorMs, 1, '±')}`);
-        if (Number.isFinite(s?.rttMs)) metrics.push(`RTT ${ms(s.rttMs, s.rttMs < 10 ? 1 : 0)}`);
-        if (playing) {
-          metrics.push(`${t('buffer')} ${ms(s.bufferMs)}`);
-          metrics.push(`${t('error')} ${ms(s.errorMs, 1)}`);
-          if (s.offsetMs) metrics.push(`${t('trim')} ${ms(s.offsetMs, 0, s.offsetMs > 0 ? '+' : '')}`);
-          if (s.underruns) metrics.push(`${t('underruns')} ${s.underruns}`);
-        }
-        li.innerHTML = `
-          <span class="dot dot-${dot}"></span>
-          <div class="device-main">
-            <div class="device-name"></div>
-            <div class="device-metrics"></div>
-          </div>
-          <span class="badge"></span>`;
-        li.querySelector('.device-name').textContent = p.name || p.id.slice(0, 6);
-        li.querySelector('.device-metrics').textContent = metrics.join(' · ') || t(playing ? 'stPlaying' : stateKey[p.state] ?? 'stNew');
-        li.querySelector('.badge').textContent = p.codec ?? '';
-        li.querySelector('.badge').hidden = !p.codec;
-        return li;
-      }),
-    );
+    for (const [id, li] of rows) {
+      if (session.peers.has(id)) continue;
+      li.remove();
+      rows.delete(id);
+    }
+    for (const p of peers) {
+      let li = rows.get(p.id);
+      if (!li) {
+        li = deviceRow(p);
+        rows.set(p.id, li);
+        $('device-list').append(li);
+      }
+      const s = p.stats;
+      const playing = p.state === 'ready' && s?.playing;
+      const online = p.state === 'ready' || p.state === 'connected';
+      const dot = playing ? 'ok' : online ? 'idle' : p.state === 'failed' ? 'bad' : 'warn';
+      const metrics = [];
+      if (s?.synced) metrics.push(`${t('clock')} ${ms(s.clockErrorMs, 1, '±')}`);
+      if (Number.isFinite(s?.rttMs)) metrics.push(`RTT ${ms(s.rttMs, s.rttMs < 10 ? 1 : 0)}`);
+      if (playing) {
+        metrics.push(`${t('buffer')} ${ms(s.bufferMs)}`);
+        metrics.push(`${t('error')} ${ms(s.errorMs, 1)}`);
+        if (s.offsetMs) metrics.push(`${t('trim')} ${ms(s.offsetMs, 0, s.offsetMs > 0 ? '+' : '')}`);
+        if (s.underruns) metrics.push(`${t('underruns')} ${s.underruns}`);
+      }
+      const name = p.name || p.id.slice(0, 6);
+      li.querySelector('.dot').className = `dot dot-${dot}`;
+      li.querySelector('.device-name').textContent = name;
+      li.querySelector('.device-metrics').textContent = metrics.join(' · ') || t(playing ? 'stPlaying' : stateKey[p.state] ?? 'stNew');
+      li.querySelector('.badge').textContent = p.codec ?? '';
+      li.querySelector('.badge').hidden = !p.codec;
+      const btn = li.querySelector('.device-handover');
+      btn.hidden = !online;
+      btn.disabled = !!handingTo;
+      btn.textContent = t(handingTo === p.id ? 'makingHost' : 'makeHost');
+      btn.title = t('makeHostHint', { name });
+    }
   };
   let renderQueued = false;
   session.addEventListener('peers', () => {
@@ -686,6 +731,13 @@ async function listen(code) {
       session.close();
       player.close();
       fail(e.detail.code === 'room-full' ? 'fatalRoomFull' : 'fatalIdTaken');
+    });
+    // The host handed the room to this device: come back as the host, under the same peer id.
+    session.addEventListener('promoted', () => {
+      session.close();
+      player.close();
+      moveIdentity(code, 'listener', 'host');
+      location.replace(`./?host=${code}`);
     });
     bindListenerUi(session, player, code);
     window.audiosync = { session, player }; // handle for debugging from the console

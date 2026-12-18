@@ -99,6 +99,9 @@ export default {
   error: 'odchyłka',
   underruns: 'przerwy',
   trim: 'korekta',
+  makeHost: 'Ustaw jako nadawcę',
+  makingHost: 'Przekazywanie…',
+  makeHostHint: 'Przekaż pokój urządzeniu {name}: zostanie nadawcą, a to urządzenie słuchaczem.',
 
   // Listener
   listenTitle: 'Pokój',
