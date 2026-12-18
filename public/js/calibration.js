@@ -5,6 +5,7 @@
 //
 // The analysis is plain math and importable from Node for tests.
 import { ContextClock } from './clock.js';
+import { claimMicrophone } from './audio-session.js';
 
 export const CHIRP = { f0: 1000, f1: 5000, duration: 0.05, attack: 0.003, release: 0.006, gain: 0.5 };
 export const ROUNDS = 3;
@@ -177,6 +178,7 @@ export class MicRecorder {
 
   async start() {
     const ctx = this.ctx;
+    this.release = claimMicrophone();
     const worklet = ctx.audioWorklet.addModule(new URL('../worklets/capture-processor.js', import.meta.url));
     // Raw input: echo cancellation would remove exactly the chirps this computer plays.
     this.stream = await navigator.mediaDevices.getUserMedia({
@@ -222,5 +224,6 @@ export class MicRecorder {
     this.node?.port.close();
     this.ctx?.close().catch(() => {});
     this.stream = this.node = this.clock = this.ctx = null;
+    this.release?.();
   }
 }

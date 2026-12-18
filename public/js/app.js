@@ -4,7 +4,8 @@ import { newRoomCode, forgetIdentity, configureSignaling } from './signaling.js'
 import { HostSession } from './host.js';
 import { ListenerSession } from './listener.js';
 import { Player, isAndroid } from './player.js';
-import { displayCaptureSupported } from './capture.js';
+import { audioCaptureSupported } from './capture.js';
+import { FilePlayer, formatTime } from './file-player.js';
 import { FADER_MAX, HOME_POSITION, dbLabel, dbToGain, faderToDb, snapToHome } from './fader.js';
 import { trackInfo } from './now-playing.js';
 import { qrSvg } from './qr.js';
@@ -171,6 +172,7 @@ function home() {
 // ---------------------------------------------------------------- host
 
 async function host(code, freshCode = false) {
+  if (!window.isSecureContext) return fail('insecure');
   show('host');
   setNowPlaying(code);
   const cfg = await loadConfig();
@@ -217,36 +219,48 @@ async function host(code, freshCode = false) {
   renderLink();
 
   // Source
-  const canCapture = displayCaptureSupported();
-  $('btn-capture').disabled = !canCapture;
-  if (!canCapture) $('capture-hint').textContent = t('noCaptureSupport');
+  const canCapture = audioCaptureSupported();
+  const files = new FilePlayer();
 
-  const srcLabels = { screen: 'srcScreen', window: 'srcWindow', tab: 'srcTab', test: 'srcTest' };
+  const srcLabels = { screen: 'srcScreen', window: 'srcWindow', tab: 'srcTab', file: 'srcFile', mic: 'srcMic', test: 'srcTest' };
   const renderSource = () => {
     const active = !!session.capture;
-    $('src-idle').hidden = active;
-    $('src-active').hidden = !active;
-    $('src-label').textContent = t(active ? srcLabels[session.capture.label] : 'srcIdle');
-    $('src-label').classList.toggle('pill-live', active);
+    const label = session.capture?.label;
+    const mic = label === 'mic';
+    const captured = active && !mic && label !== 'file'; // those have their own controls
+    $('src-idle').hidden = captured;
+    $('src-active').hidden = !captured;
+    $('btn-mic').hidden = mic;
+    $('btn-mic-stop').hidden = !mic;
+    $('src-label').textContent = t(active ? srcLabels[label] : 'srcIdle');
+    $('src-label').classList.toggle('pill-live', captured || mic || (active && files.playing));
     if (!active) $('host-meter').style.transform = 'scaleX(0)';
   };
   session.addEventListener('capture', renderSource);
+
+  const micEcho = $('chk-mic-echo');
+  micEcho.checked = store.get('removeListeners', true);
+  session.setEchoRemoval(micEcho.checked);
 
   let srcError = null;
   const renderSrcError = () => {
     $('src-error').hidden = !srcError;
     if (srcError) $('src-error').textContent = t(srcError.key) + (srcError.detail ? ` ${srcError.detail}` : '');
   };
-  const startCapture = async (mode) => {
+  const startCapture = async (mode, element) => {
     srcError = null;
     renderSrcError();
     try {
-      await session.startCapture(mode, { suppressLocalPlayback: syncHere.checked });
+      const started = session.startCapture(mode, { suppressLocalPlayback: syncHere.checked, element });
+      // Nothing to wait for here, so local playback starts inside the tap: iOS requires it.
+      if ((mode === 'file' || mode === 'test') && syncHere.checked) session.setMonitor(true).catch((e) => console.warn(e));
+      await started;
     } catch (e) {
       console.warn(e);
-      const key = e.code === 'denied' ? 'errDenied' : e.code === 'no-audio' ? 'errNoAudio' : 'errFailed';
+      const key = e.code === 'denied' ? (mode === 'mic' ? 'calErrMic' : 'errDenied') : e.code === 'no-audio' ? 'errNoAudio' : 'errFailed';
       srcError = { key, detail: key === 'errFailed' ? e.cause?.message : null };
       renderSrcError();
+      applyMonitor();
     }
     renderSource();
   };
@@ -267,11 +281,12 @@ async function host(code, freshCode = false) {
     if (key) $('sync-here-warning').textContent = t(key);
   };
   // Local playback only when the original is silent here (muted tab) or there is none
-  // (test signal); otherwise this computer would play everything twice.
+  // (files, test signal); otherwise this device would play everything twice, and a
+  // microphone would howl.
   const applyMonitor = async () => {
     const c = session.capture;
     try {
-      await session.setMonitor(syncHere.checked && !!c && (c.label === 'test' || c.suppressed));
+      await session.setMonitor(syncHere.checked && !!c && (c.label === 'file' || c.label === 'test' || c.suppressed));
     } catch (e) {
       console.warn(e);
     }
@@ -299,7 +314,7 @@ async function host(code, freshCode = false) {
   session.setShareTrack(shareTrack.checked);
   const renderTrack = () => {
     const c = session.capture;
-    const track = c?.titleChanging === 'yes' ? null : c?.nowPlaying;
+    const track = c?.label === 'file' || c?.titleChanging === 'yes' ? null : c?.nowPlaying;
     const current = $('share-track-current');
     current.hidden = !track;
     current.textContent = track ? [track.title, track.artist].filter(Boolean).join(' · ') : '';
@@ -321,7 +336,43 @@ async function host(code, freshCode = false) {
 
   $('btn-capture').onclick = () => startCapture('display');
   $('btn-test').onclick = () => startCapture('test');
-  $('btn-stop').onclick = () => session.stopCapture();
+  const startMic = async () => {
+    keepAwake();
+    $('btn-mic').disabled = true;
+    await startCapture('mic');
+    $('btn-mic').disabled = false;
+  };
+  $('btn-mic').onclick = startMic;
+  micEcho.onchange = () => {
+    store.set('removeListeners', micEcho.checked);
+    session.setEchoRemoval(micEcho.checked);
+  };
+  $('btn-stop').onclick = $('btn-mic-stop').onclick = () => session.stopCapture();
+
+  bindFilesUi({ session, files, code, startCapture, renderSource });
+  if (!canCapture) $('src-tab-capture').remove();
+  const tabs = [...document.querySelectorAll('[name="src-tab"]')];
+  const showTab = (tab) => {
+    for (const el of tabs) el.checked = el.value === tab;
+    for (const name of ['capture', 'file', 'mic']) $(`src-pane-${name}`).hidden = name !== tab;
+    $('option-sync-here').hidden = tab === 'mic'; // never played here, see applyMonitor
+    $('option-share-track').hidden = tab === 'mic';
+    $('tip-share-track').hidden = tab === 'file'; // it explains reading the name off a tab
+  };
+  for (const el of tabs) {
+    el.onchange = () => {
+      store.set('sourceTab', el.value);
+      showTab(el.value);
+    };
+  }
+  const lastTab = store.get('sourceTab', null);
+  showTab(tabs.some((el) => el.value === lastTab) ? lastTab : tabs[0].value);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !session.capture) return;
+    session.resume();
+    if (files.playing || session.capture.label === 'mic') keepAwake();
+  });
 
   // Broadcast volume: −40…+10 dB, with a magnet at 0 dB while dragging. Arrow keys move freely.
   const gain = $('host-gain');
@@ -479,6 +530,128 @@ async function host(code, freshCode = false) {
   window.addEventListener('pagehide', () => session.close());
 }
 
+// The "File" tab: the host's own files, played to everyone. Needs no screen capture, so
+// phones can host too.
+function bindFilesUi({ session, files, code, startCapture, renderSource }) {
+  const fromFiles = () => session.capture?.label === 'file';
+  let starting = false;
+  // Call from a tap: everything that makes sound has to be created inside it.
+  const play = async (i) => {
+    files.play(i);
+    keepAwake();
+    if (starting) return;
+    if (fromFiles()) return session.resume();
+    starting = true;
+    try {
+      await startCapture('file', files.open());
+      if (fromFiles()) await session.capture.flowing;
+      if (fromFiles()) files.start();
+      else {
+        files.pause();
+        files.close();
+      }
+    } finally {
+      starting = false;
+    }
+  };
+  // Another source took over: stop, and remember the place.
+  session.addEventListener('capture', () => {
+    if (fromFiles() || !files.element || starting) return;
+    files.pause();
+    files.close();
+  });
+
+  const position = $('file-position');
+  let seeking = false;
+  const renderTime = () => {
+    position.max = files.duration || 1;
+    position.disabled = !files.duration;
+    if (!seeking) position.value = files.position;
+    $('file-time').textContent = formatTime(seeking ? position.value : files.position);
+    $('file-duration').textContent = files.duration ? formatTime(files.duration) : '–';
+  };
+  position.oninput = () => {
+    seeking = true;
+    $('file-time').textContent = formatTime(position.value);
+  };
+  position.onchange = () => {
+    seeking = false;
+    files.seek(Number(position.value));
+  };
+
+  const row = (f, i) => {
+    const li = document.createElement('li');
+    if (i === files.index) li.setAttribute('aria-current', 'true');
+    li.innerHTML = `
+      <button class="file-pick" type="button"><span dir="auto"></span><span class="error-text" hidden></span></button>
+      <button class="file-remove" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>`;
+    const [pick, remove] = li.querySelectorAll('button');
+    const [name, error] = pick.querySelectorAll('span');
+    name.textContent = f.name;
+    error.textContent = t('fileBad');
+    error.hidden = !f.failed;
+    pick.onclick = () => play(i);
+    remove.title = t('fileRemove');
+    remove.setAttribute('aria-label', `${t('fileRemove')}: ${f.name}`);
+    remove.onclick = () => {
+      files.remove(i);
+      if (!files.files.length && fromFiles()) session.stopCapture();
+    };
+    return li;
+  };
+  const render = () => {
+    const { current, index, playing } = files;
+    $('file-player').hidden = !current;
+    $('file-name').textContent = current?.name ?? '';
+    const btn = $('btn-file-play');
+    btn.classList.toggle('playing', playing);
+    btn.title = t(playing ? 'filePause' : 'filePlay');
+    btn.setAttribute('aria-label', btn.title);
+    $('btn-file-next').disabled = index >= files.files.length - 1;
+    $('btn-files').textContent = t(current ? 'fileAdd' : 'filePick');
+    $('btn-files').classList.toggle('btn-primary', !current);
+    $('btn-files').classList.toggle('btn-secondary', !!current);
+    $('file-list').hidden = !current;
+    const focused = $('file-list').contains(document.activeElement) && document.activeElement.className;
+    $('file-list').replaceChildren(...files.files.map(row));
+    if (focused) $('file-list').querySelector(`[aria-current] .${focused}`)?.focus();
+    renderTime();
+    renderSource();
+    setNowPlaying(code, current && fromFiles() ? { title: current.name, artist: code } : null);
+    if (fromFiles()) session.capture.setTrack(current ? { title: current.name } : null);
+    if ('mediaSession' in navigator && fromFiles()) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+  };
+  files.addEventListener('change', render);
+  files.addEventListener('time', renderTime);
+  session.addEventListener('capture', render);
+  onLang(render);
+  render();
+
+  $('btn-files').onclick = () => $('file-input').click();
+  $('file-input').onchange = (e) => {
+    files.add(e.target.files);
+    e.target.value = ''; // picking the same file again should work
+  };
+  $('btn-file-play').onclick = () => (files.playing ? files.pause() : play());
+  $('btn-file-prev').onclick = () => files.previous();
+  $('btn-file-next').onclick = () => files.next();
+
+  // Lock screen, notification and headset buttons.
+  const media = {
+    play: () => files.current && play(),
+    pause: () => files.pause(),
+    previoustrack: () => files.previous(),
+    nexttrack: () => files.next(),
+  };
+  for (const [action, fn] of Object.entries(media)) {
+    try {
+      navigator.mediaSession?.setActionHandler(action, () => fromFiles() && fn());
+    } catch {
+      // action not supported
+    }
+  }
+}
+
 // ---------------------------------------------------------------- listener
 
 async function listen(code) {
@@ -632,6 +805,35 @@ function bindListenerUi(session, player, code) {
 
 // ---------------------------------------------------------------- routing
 
+/**
+ * Touch screens have no hover, and iOS keeps a tapped control "hovered" until something else
+ * is tapped: a tap shows the control's hint for a moment instead.
+ */
+function bindTouchTips() {
+  let open = null;
+  let timer;
+  const close = () => {
+    open?.classList.remove('tip-open');
+    open = null;
+    clearTimeout(timer);
+  };
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType === 'mouse') return;
+      const box = e.target.closest?.('.has-tip');
+      const again = box === open;
+      close();
+      if (!box || again) return;
+      open = box;
+      box.classList.add('tip-open');
+      timer = setTimeout(close, 4000);
+    },
+    { passive: true },
+  );
+  document.addEventListener('scroll', close, { passive: true, capture: true });
+}
+
 function route() {
   const q = new URLSearchParams(location.search);
   const room = (q.get('room') ?? '').toUpperCase();
@@ -645,4 +847,5 @@ window.addEventListener('popstate', () => location.reload());
 await initLanguage();
 initSettings();
 showVersion();
+bindTouchTips();
 route();

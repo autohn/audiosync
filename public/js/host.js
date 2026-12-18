@@ -22,6 +22,7 @@ export class HostSession extends EventTarget {
     this.gain = 1;
     this.bitrate = 128000;
     this.shareTrack = true;
+    this.echoRemoval = true;
     this.streamId = 0;
     this.capture = null;
     this.opus = null;
@@ -80,7 +81,9 @@ export class HostSession extends EventTarget {
 
   removePeer(id) {
     this.peers.get(id)?.close();
-    if (this.peers.delete(id)) this.#changed();
+    if (!this.peers.delete(id)) return;
+    this.listenersChanged();
+    this.#changed();
   }
 
   #changed() {
@@ -110,6 +113,7 @@ export class HostSession extends EventTarget {
   setLatency(ms) {
     this.latencyMs = ms;
     if (this.monitor) this.monitor.latencyMs = ms;
+    this.#updateEcho();
     this.broadcastConfig();
   }
 
@@ -119,6 +123,21 @@ export class HostSession extends EventTarget {
     this.capture?.setGain(gain);
   }
 
+  /** Whether the listeners' speakers are removed from the microphone. */
+  setEchoRemoval(on) {
+    this.echoRemoval = on;
+    this.#updateEcho();
+  }
+
+  #updateEcho(relearn = false) {
+    this.capture?.removeListeners(this.echoRemoval ? this.latencyMs : null, relearn);
+  }
+
+  /** A listener started or stopped playing. */
+  listenersChanged() {
+    this.#updateEcho(true);
+  }
+
   /** Whether listeners are told what is playing. */
   setShareTrack(on) {
     this.shareTrack = on;
@@ -126,17 +145,18 @@ export class HostSession extends EventTarget {
     this.broadcastConfig();
   }
 
-  /** @param {'display' | 'test'} mode */
   /**
    * Starts a new capture. The running one is replaced only once the new one works,
    * so cancelling the picker leaves the current broadcast untouched.
+   * @param {'display' | 'file' | 'mic' | 'test'} mode
    */
-  async startCapture(mode, { suppressLocalPlayback = false } = {}) {
+  async startCapture(mode, { suppressLocalPlayback = false, element } = {}) {
     const capture = new Capture();
-    await capture.start({ mode, suppressLocalPlayback, gain: this.gain, readTitle: this.shareTrack });
+    await capture.start({ mode, element, suppressLocalPlayback, gain: this.gain, readTitle: this.shareTrack });
     capture.setGain(this.gain); // the slider may have moved meanwhile
     this.stopCapture(false);
     this.capture = capture;
+    this.#updateEcho();
     this.streamId = (Math.random() * 0xffffffff) >>> 0;
     capture.addEventListener('block', (e) => this.#onBlock(e.detail));
     capture.addEventListener('ended', () => this.stopCapture());
@@ -201,6 +221,12 @@ export class HostSession extends EventTarget {
       this.monitor.addTimePoint(block.frame, block.hostTime);
       this.monitor.write(block.frame, block.channels);
     }
+  }
+
+  /** Phones suspend audio for calls and the like: call when the page is back or on a tap. */
+  resume() {
+    this.capture?.resume();
+    this.monitor?.resume()?.catch(() => {});
   }
 
   /** Play the stream on the host too, in sync with everyone else. Call from a user gesture. */
@@ -395,6 +421,7 @@ class HostPeer {
       this.name = String(m.name ?? this.name).slice(0, 40);
       this.codec = this.session.opusSupported && m.codecs?.includes('opus') ? 'opus' : 'pcm16';
       this.ready = true;
+      this.session.listenersChanged();
       this.sendConfig();
       this.#setState('ready');
     } else if (m.type === 'stats') {
