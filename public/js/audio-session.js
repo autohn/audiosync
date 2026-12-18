@@ -25,3 +25,16 @@ export function claimMicrophone() {
     apply();
   };
 }
+
+/**
+ * Chrome moves a context whose output stays all zeros for a few seconds off the sound card onto
+ * a timer. In a minimized window that timer ticks every 15.6 ms for 10 ms of sound: the context
+ * runs at two thirds of real time, so captured music rushes and drags for every listener. A
+ * level far below hearing (−140 dBFS) keeps the sound card, and so the real clock.
+ */
+export function keepOutputDevice(ctx) {
+  const floor = ctx.createConstantSource();
+  floor.offset.value = 1e-7;
+  floor.connect(ctx.destination);
+  floor.start();
+}

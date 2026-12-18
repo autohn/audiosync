@@ -3,7 +3,7 @@
 import { ContextClock } from './clock.js';
 import { SAMPLE_RATE } from './packet.js';
 import { LatestFrame, RemoteReader, TitleWatcher } from './now-playing.js';
-import { claimMicrophone } from './audio-session.js';
+import { claimMicrophone, keepOutputDevice } from './audio-session.js';
 
 export class CaptureError extends Error {
   constructor(code, cause) {
@@ -154,6 +154,7 @@ export class Capture extends EventTarget {
       const mute = ctx.createGain();
       mute.gain.value = 0;
       this.node.connect(mute).connect(ctx.destination);
+      keepOutputDevice(ctx);
 
       this.clock = new ContextClock(ctx);
       const startedAt = performance.now();

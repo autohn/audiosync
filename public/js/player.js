@@ -8,7 +8,7 @@
 import { ContextClock, LinearFit } from './clock.js';
 import { SAMPLE_RATE } from './packet.js';
 import { scheduleChirp } from './calibration.js';
-import { claimPlayback } from './audio-session.js';
+import { claimPlayback, keepOutputDevice } from './audio-session.js';
 
 export const isAndroid = /Android/.test(globalThis.navigator?.userAgent ?? '');
 
@@ -56,6 +56,7 @@ export class Player extends EventTarget {
     this.gain = ctx.createGain();
     this.gain.gain.value = this.volume;
     this.node.connect(this.gain).connect(ctx.destination);
+    keepOutputDevice(ctx); // between tracks, or with the volume at zero
     this.node.port.onmessage = (e) => {
       if (e.data.type === 'stats') {
         this.stats = e.data;
